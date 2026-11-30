@@ -1,226 +1,360 @@
 
 <script setup>
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/authStore'
 
+const router = useRouter()
 const authStore = useAuthStore()
 
-const menu = [
-  { nombre: 'Comunidad', ruta: '/comunidad', icono: '♧' },
-  { nombre: 'Mis rutinas', ruta: '/rutinas', icono: '◉' },
-  { nombre: 'Resumen', ruta: '/resumen', icono: '⌂' },
-  { nombre: 'Colegios y usuarios', ruta: '/usuarios', icono: '▦' },
-  { nombre: 'Docentes', ruta: '/docentes', icono: '♙' },
-  { nombre: 'Reportes por institución', ruta: '/reportes', icono: '◷' },
-  { nombre: 'Biblioteca de ejercicios', ruta: '/ejercicios', icono: '▣' },
-  { nombre: 'Modo clase', ruta: '/modo-clase', icono: '▷' }
+const cerrandoSesion = ref(false)
+const error = ref('')
+
+const opciones = [
+  {
+    nombre: 'Comunidad',
+    ruta: '/comunidad',
+    icono: '⌂',
+    roles: ['admin', 'colegio', 'docente']
+  },
+  {
+    nombre: 'Mis rutinas',
+    ruta: '/rutinas',
+    icono: '▤',
+    roles: ['admin', 'docente']
+  },
+  {
+    nombre: 'Resumen',
+    ruta: '/resumen',
+    icono: '▥',
+    roles: ['colegio', 'docente']
+  },
+  {
+    nombre: 'Colegios y usuarios',
+    ruta: '/usuarios',
+    icono: '▦',
+    roles: ['admin']
+  },
+  {
+    nombre: 'Docentes',
+    ruta: '/docentes',
+    icono: '♙',
+    roles: ['colegio']
+  },
+  {
+    nombre: 'Reportes por institución',
+    ruta: '/reportes',
+    icono: '▧',
+    roles: ['admin', 'colegio']
+  },
+  {
+    nombre: 'Biblioteca de ejercicios',
+    ruta: '/ejercicios',
+    icono: '✳',
+    roles: ['admin', 'colegio', 'docente']
+  },
+  {
+    nombre: 'Modo clase',
+    ruta: '/modo-clase',
+    icono: '▷',
+    roles: ['docente']
+  }
 ]
+
+const menuVisible = computed(() =>
+  opciones.filter(opcion =>
+    opcion.roles.includes(authStore.rol)
+  )
+)
+
+const nombreUsuario = computed(() =>
+  authStore.nombreCompleto || 'Usuario'
+)
+
+const iniciales = computed(() => {
+  const nombre = authStore.usuario?.nombre || ''
+  const apellido = authStore.usuario?.apellido || ''
+
+  return (
+    nombre.charAt(0) + apellido.charAt(0)
+  ).toUpperCase() || 'U'
+})
+
+const nombreRol = computed(() => {
+  const roles = {
+    admin: 'Administrador',
+    colegio: 'Colegio',
+    docente: 'Docente'
+  }
+
+  return roles[authStore.rol] || 'Sin sesión'
+})
+
+async function cerrarSesion() {
+  if (cerrandoSesion.value) return
+
+  cerrandoSesion.value = true
+  error.value = ''
+
+  try {
+    await authStore.logout()
+    await router.replace('/login')
+
+  } catch (err) {
+    console.error(err)
+    error.value = 'No fue posible cerrar sesión.'
+
+  } finally {
+    cerrandoSesion.value = false
+  }
+}
 </script>
 
 <template>
   <aside class="sidebar">
-    <div class="logo">
+
+    <div class="sidebar-logo">
       <span class="logo-icon">♧</span>
-      <span>pausa<span class="logo-accent">activa</span></span>
+      <strong>pausa<span>activa</span></strong>
     </div>
 
-    <div class="institution">
-      <span class="institution-icon">⌂</span>
-      <div>
-        <strong>Gestión de instituciones</strong>
-        <small>Comunidad educativa</small>
-      </div>
+    <div class="institucion">
+      <small>ESPACIO DE TRABAJO</small>
+      <strong>Comunidad educativa</strong>
+      <span>{{ nombreRol }}</span>
     </div>
 
-    <p class="menu-label">MI ESPACIO</p>
+    <nav class="sidebar-menu" aria-label="Menú principal">
+      <span class="menu-titulo">NAVEGACIÓN</span>
 
-    <nav class="menu" aria-label="Menú principal">
       <RouterLink
-        v-for="item in menu"
-        :key="item.ruta"
-        :to="item.ruta"
-        class="menu-item"
+        v-for="opcion in menuVisible"
+        :key="opcion.ruta"
+        :to="opcion.ruta"
+        class="menu-link"
       >
-        <span class="menu-icon">{{ item.icono }}</span>
-        <span>{{ item.nombre }}</span>
+        <span class="menu-icon" aria-hidden="true">
+          {{ opcion.icono }}
+        </span>
+
+        <span>{{ opcion.nombre }}</span>
       </RouterLink>
     </nav>
 
-    <div class="sidebar-bottom">
-      <div class="message">
-        <span class="message-icon">✳</span>
-        <strong>Una pausa hace bien.</strong>
-        <p>Unos minutos para reconectar pueden cambiar el día.</p>
-      </div>
+    <div class="sidebar-footer">
 
-      <div class="user">
+      <div class="usuario">
         <div class="avatar">
-          {{ authStore.usuario?.nombre?.charAt(0) || 'U' }}
+          {{ iniciales }}
         </div>
 
-        <div class="user-info">
-          <strong>{{ authStore.usuario?.nombre || 'Usuario' }}</strong>
-          <small>{{ authStore.rol || 'Sin sesión' }}</small>
+        <div class="usuario-info">
+          <strong>{{ nombreUsuario }}</strong>
+          <small>{{ nombreRol }}</small>
         </div>
       </div>
+
+      <RouterLink
+        to="/cambiar-contrasena"
+        class="configuracion"
+        v-if="router.hasRoute('cambiarContrasena')"
+      >
+        Cambiar contraseña
+      </RouterLink>
+
+      <p v-if="error" class="error" role="alert">
+        {{ error }}
+      </p>
+
+      <button
+        class="logout"
+        :disabled="cerrandoSesion"
+        @click="cerrarSesion"
+      >
+        <span aria-hidden="true">↪</span>
+
+        {{
+          cerrandoSesion
+            ? 'Cerrando sesión...'
+            : 'Cerrar sesión'
+        }}
+      </button>
+
     </div>
   </aside>
 </template>
 
 <style scoped>
 .sidebar {
-  width: 250px;
+  width: 245px;
   min-height: 100vh;
-  background: var(--color-sidebar);
+  background: #153e52;
   color: white;
   display: flex;
   flex-direction: column;
-  padding: 20px 14px;
+  padding: 24px 16px;
+  flex-shrink: 0;
+  box-sizing: border-box;
 }
 
-.logo {
+.sidebar-logo {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 23px;
-  font-weight: 800;
-  margin-bottom: 40px;
+  font-size: 21px;
+  margin-bottom: 30px;
+}
+
+.sidebar-logo strong span {
+  color: #f27d71;
 }
 
 .logo-icon {
-  background: #12b9c2;
-  padding: 8px;
-  border-radius: 10px;
+  background: #087f8c;
+  border-radius: 8px;
+  padding: 7px 11px;
 }
 
-.logo-accent {
-  color: #ff8d7e;
-}
-
-.institution {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid #356377;
-  border-radius: 10px;
-  margin-bottom: 28px;
-}
-
-.institution-icon {
-  font-size: 24px;
-}
-
-.institution strong,
-.institution small {
-  display: block;
-  font-size: 11px;
-}
-
-.institution small {
-  margin-top: 4px;
-  color: #c3dce7;
-}
-
-.menu-label {
-  font-size: 10px;
-  letter-spacing: 2px;
-  color: #91d6e3;
-  margin: 0 10px 14px;
-  font-weight: 700;
-}
-
-.menu {
+.institucion {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  padding: 15px;
+  margin-bottom: 30px;
 }
 
-.menu-item {
+.institucion small,
+.menu-titulo {
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: #9bbac9;
+}
+
+.institucion strong {
+  font-size: 13px;
+}
+
+.institucion span {
+  font-size: 11px;
+  color: #a9c8d5;
+}
+
+.sidebar-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.menu-titulo {
+  margin: 0 12px 12px;
+}
+
+.menu-link {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 13px;
+  padding: 12px;
+  color: #d1e3eb;
+  text-decoration: none;
   border-radius: 8px;
-  color: #e5f3f7;
-  font-size: 12px;
+  font-size: 13px;
+  transition: background 0.2s;
+}
+
+.menu-link:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.menu-link.router-link-active {
+  background: #087f8c;
+  color: white;
   font-weight: 600;
-}
-
-.menu-item:hover {
-  background: #24556a;
-}
-
-.menu-item.router-link-active {
-  background: #91e5e0;
-  color: #153e52;
 }
 
 .menu-icon {
   width: 20px;
   font-size: 19px;
+  text-align: center;
 }
 
-.sidebar-bottom {
+.sidebar-footer {
   margin-top: auto;
-  padding-top: 24px;
+  padding-top: 25px;
 }
 
-.message {
-  border: 1px solid #356377;
-  background: #204f63;
-  border-radius: 10px;
-  padding: 16px;
-  margin-bottom: 24px;
-}
-
-.message-icon {
-  display: block;
-  color: #ffd65e;
-  font-size: 28px;
-  margin-bottom: 10px;
-}
-
-.message strong {
-  font-size: 12px;
-}
-
-.message p {
-  color: #d3e7ee;
-  font-size: 11px;
-  line-height: 1.7;
-  margin: 8px 0 0;
-}
-
-.user {
+.usuario {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding-top: 15px;
-  border-top: 1px solid #356377;
+  gap: 12px;
+  padding: 16px 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
 }
 
 .avatar {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
+  background: #087f8c;
   border-radius: 50%;
-  background: #27697e;
   display: grid;
   place-items: center;
   font-weight: 700;
+  flex-shrink: 0;
 }
 
-.user-info strong,
-.user-info small {
+.usuario-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.usuario-info strong {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.usuario-info small {
+  color: #a9c8d5;
+  font-size: 11px;
+}
+
+.configuracion {
   display: block;
+  color: #d1e3eb;
+  font-size: 12px;
+  text-decoration: none;
+  padding: 10px;
 }
 
-.user-info strong {
+.logout {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  padding: 12px;
+  color: #e4eef4;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   font-size: 12px;
 }
 
-.user-info small {
-  color: #a8d7e5;
-  font-size: 11px;
-  margin-top: 4px;
+.logout:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.logout:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.error {
+  color: #ffb5a4;
+  font-size: 12px;
 }
 </style>
