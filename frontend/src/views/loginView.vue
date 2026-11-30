@@ -1,21 +1,53 @@
 
 <script setup>
 import { ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '../stores/authStore'
+
+const router = useRouter()
+const authStore = useAuthStore()
 
 const correo = ref('')
 const contrasena = ref('')
 const error = ref('')
+const cargando = ref(false)
 
-function iniciarSesion() {
+// Iniciar sesión mediante Supabase
+async function iniciarSesion() {
   error.value = ''
 
+  if (cargando.value) return
+
   if (!correo.value.trim() || !contrasena.value) {
-    error.value = 'Debes ingresar tu correo y contraseña.'
+    error.value = 'Completa todos los campos.'
     return
   }
 
-  // Próximamente se conectará con Supabase Auth.
-  error.value = 'El inicio de sesión estará disponible cuando se configure Supabase.'
+  cargando.value = true
+
+  try {
+    await authStore.login(
+      correo.value.trim(),
+      contrasena.value
+    )
+
+    await router.push('/comunidad')
+
+  } catch (err) {
+    console.error('Error de autenticación:', err)
+
+    if (err.message === 'Invalid login credentials') {
+      error.value = 'Correo o contraseña incorrectos.'
+    } else if (err.message === 'Email not confirmed') {
+      error.value = 'Debes confirmar tu correo electrónico.'
+    } else {
+      error.value = err.message ||
+        'No fue posible iniciar sesión.'
+    }
+
+  } finally {
+    cargando.value = false
+  }
 }
 </script>
 
@@ -47,42 +79,76 @@ function iniciarSesion() {
         </div>
       </div>
 
-      <small>Más movimiento. Más conexión. Más bienestar.</small>
+      <small>
+        Más movimiento. Más conexión. Más bienestar.
+      </small>
     </section>
 
     <section class="login-form-section">
-      <form class="login-form" @submit.prevent="iniciarSesion">
-        <span class="subtitulo">TU COMUNIDAD, CONECTADA</span>
+      <form
+        class="login-form"
+        @submit.prevent="iniciarSesion"
+      >
+        <span class="subtitulo">
+          TU COMUNIDAD, CONECTADA
+        </span>
 
         <h2>Te damos la bienvenida</h2>
 
-        <p>Ingresa con tu cuenta de administrador o docente.</p>
+        <p>
+          Ingresa con tu cuenta de administrador,
+          colegio o docente.
+        </p>
 
         <label for="correo">Correo electrónico</label>
+
         <input
           id="correo"
           v-model="correo"
           type="email"
           placeholder="correo@escuela.cl"
           autocomplete="username"
+          :disabled="cargando"
           required
         />
 
         <label for="contrasena">Contraseña</label>
+
         <input
           id="contrasena"
           v-model="contrasena"
           type="password"
           placeholder="Ingresa tu contraseña"
           autocomplete="current-password"
+          :disabled="cargando"
           required
         />
 
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p
+          v-if="error"
+          class="error"
+          role="alert"
+        >
+          {{ error }}
+        </p>
 
-        <button type="submit">
-          Iniciar sesión →
+        <button
+          type="submit"
+          :disabled="cargando"
+        >
+          {{
+            cargando
+              ? 'Iniciando sesión...'
+              : 'Iniciar sesión →'
+          }}
         </button>
+
+<RouterLink
+  to="/recuperar-contrasena"
+  class="recuperar-link"
+>
+  ¿Olvidaste tu contraseña?
+</RouterLink>
 
         <div class="form-footer">
           Si eres docente, solicita tu cuenta al administrador
@@ -246,6 +312,11 @@ function iniciarSesion() {
   outline-color: #087f8c;
 }
 
+.login-form input:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
 .login-form button {
   height: 46px;
   border: none;
@@ -254,14 +325,26 @@ function iniciarSesion() {
   color: white;
   font-weight: 700;
   margin-top: 5px;
+  cursor: pointer;
+  transition: background 0.2s;
 }
 
-.login-form button:hover {
+.login-form button:hover:not(:disabled) {
   background: #066a75;
+}
+
+.login-form button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .login-form .error {
   color: #b42318;
+  background: #fef3f2;
+  border: 1px solid #fecdca;
+  border-radius: 6px;
+  padding: 12px;
+  font-size: 12px;
   margin: 0 0 12px;
 }
 
@@ -302,5 +385,18 @@ function iniciarSesion() {
   .login-form-section {
     padding: 50px 25px;
   }
+
+ .recuperar-link {
+  color: #087f8c;
+  font-size: 13px;
+  text-align: center;
+  margin-top: 18px;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.recuperar-link:hover {
+  text-decoration: underline;
+} 
 }
 </style>
