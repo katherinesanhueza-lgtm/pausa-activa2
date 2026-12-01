@@ -1,11 +1,13 @@
 <script setup>
 // RF-08: formulario para crear o editar un ejercicio, con su video de YouTube (RF-09).
 // No guarda en Supabase: emite "guardar" con los datos ya validados y la pantalla que
-// lo use los convierte con aFilaEjercicio() y los guarda (cuando exista la conexión de B0).
+// lo usa los convierte con aFilaEjercicio() y los guarda.
+// RF-15: si "pedirTerminos" es true, no deja publicar sin aceptar los términos.
 import { computed, nextTick, reactive, ref, useId, watch } from 'vue'
 import VideoYoutube from './VideoYoutube.vue'
 import { CATEGORIAS, DIFICULTADES, ZONAS_CUERPO, LARGO_MAXIMO, deFilaEjercicio, validarEjercicio } from '../utils/ejercicio.js'
 import { esEnlaceYoutube, segundoDelEnlace, duracionDelTramo, validarTramo } from '../utils/youtube.js'
+import { PUNTOS_TERMINOS } from '../utils/terminos.js'
 
 const props = defineProps({
   // Fila de la tabla ejercicio cuando se edita; null cuando se crea uno nuevo.
@@ -14,6 +16,8 @@ const props = defineProps({
   errorServidor: { type: String, default: '' },
   // Dentro de una ventana modal el título ya lo muestra la ventana.
   mostrarTitulo: { type: Boolean, default: true },
+  // RF-15: true cuando el docente todavía no acepta los términos.
+  pedirTerminos: { type: Boolean, default: false },
 })
 const emit = defineEmits(['guardar', 'cancelar'])
 
@@ -21,6 +25,7 @@ const base = useId()
 const idDe = campo => `${base}-${campo}`
 
 const datos = reactive(deFilaEjercicio(props.ejercicio))
+const aceptaTerminos = ref(false)
 const intentoGuardar = ref(false)
 const formulario = ref(null)
 
@@ -30,7 +35,13 @@ watch(() => props.ejercicio, fila => {
 })
 
 const editando = computed(() => Boolean(props.ejercicio))
-const errores = computed(() => validarEjercicio(datos))
+const errores = computed(() => {
+  const encontrados = validarEjercicio(datos)
+  if (props.pedirTerminos && !aceptaTerminos.value) {
+    encontrados.terminos = 'Para publicar tienes que aceptar los términos.'
+  }
+  return encontrados
+})
 // Los errores se muestran recién después del primer intento de guardar.
 const visibles = computed(() => (intentoGuardar.value ? errores.value : {}))
 const videoValido = computed(() => esEnlaceYoutube(datos.url_video))
@@ -166,6 +177,19 @@ async function enviar() {
       </div>
     </fieldset>
 
+    <fieldset v-if="pedirTerminos" class="campo terminos" :aria-describedby="describe('terminos')">
+      <legend>Términos para publicar</legend>
+      <p class="ayuda">Antes de publicar tu primer ejercicio, confirma que:</p>
+      <ul>
+        <li v-for="punto in PUNTOS_TERMINOS" :key="punto">{{ punto }}</li>
+      </ul>
+      <label class="opcion">
+        <input v-model="aceptaTerminos" type="checkbox" :aria-invalid="Boolean(visibles.terminos)">
+        Acepto los términos
+      </label>
+      <p v-if="visibles.terminos" :id="idDe('terminos-error')" class="error">{{ visibles.terminos }}</p>
+    </fieldset>
+
     <p v-if="errorServidor" class="error-servidor" role="alert">{{ errorServidor }}</p>
 
     <div class="acciones">
@@ -213,7 +237,7 @@ legend {
 .opcional {
   color: var(--color-texto-suave, #5c7d8d);
 }
-input:not([type='radio']),
+input:not([type='radio']):not([type='checkbox']),
 select,
 textarea {
   width: 100%;
@@ -235,8 +259,25 @@ textarea:focus-visible,
   outline: 3px solid var(--color-foco, #ffbf47);
   outline-offset: 1px;
 }
-[aria-invalid='true']:not([type='radio']) {
+[aria-invalid='true']:not([type='radio']):not([type='checkbox']) {
   border-color: var(--color-error, #b3261e);
+}
+.terminos {
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--color-border, #d8e5ec);
+  border-radius: 12px;
+  background: #f3f8fb;
+}
+.terminos ul {
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.6;
+}
+.terminos input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-primary, #087f8c);
 }
 .fila {
   display: grid;
