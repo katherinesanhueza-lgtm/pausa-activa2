@@ -1,5 +1,5 @@
 <script setup>
-// RF-16: formulario para reportar un ejercicio de otro docente.
+// RF-16: formulario para reportar un ejercicio o una rutina de otro docente.
 // No guarda en Supabase: emite "enviar" con el motivo y el detalle ya validados.
 import { computed, nextTick, reactive, ref, useId } from 'vue'
 import { MOTIVOS_REPORTE, LARGO_MAXIMO_DETALLE, reporteVacio, validarReporte } from '../utils/reportes.js'
@@ -7,6 +7,7 @@ import { MOTIVOS_REPORTE, LARGO_MAXIMO_DETALLE, reporteVacio, validarReporte } f
 defineProps({
   enviando: { type: Boolean, default: false },
   errorServidor: { type: String, default: '' },
+  queSeReporta: { type: String, default: 'este ejercicio' }, // o «esta rutina»
 })
 const emit = defineEmits(['enviar', 'cancelar'])
 
@@ -33,7 +34,7 @@ async function enviar() {
 <template>
   <form ref="formulario" class="formulario-reporte" novalidate @submit.prevent="enviar">
     <fieldset class="campo" :aria-describedby="visibles.motivo ? `${id}-motivo-error` : undefined">
-      <legend>¿Por qué reportas este ejercicio?</legend>
+      <legend>¿Por qué reportas {{ queSeReporta }}?</legend>
       <label v-for="opcion in MOTIVOS_REPORTE" :key="opcion.valor" class="opcion">
         <input v-model="datos.motivo" type="radio" :name="`${id}-motivo`" :value="opcion.valor" :aria-invalid="Boolean(visibles.motivo)">
         {{ opcion.texto }}

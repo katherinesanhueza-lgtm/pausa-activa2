@@ -1,6 +1,7 @@
 <script setup>
-// RF-16: panel del admin con los reportes pendientes, agrupados por ejercicio.
+// RF-16: panel del admin con los reportes pendientes, agrupados por ejercicio o rutina.
 // Por cada ejercicio decide una vez: retirarlo (RF-15) o descartar los reportes.
+// Por cada rutina: hacerla privada (solo la ve su autor) o descartar los reportes.
 import { computed, onMounted, ref } from 'vue'
 import * as reporteService from '../services/reporteService'
 import * as ejercicioService from '../services/ejercicioService'
@@ -21,7 +22,18 @@ const total = computed(() =>
 )
 
 function nombreDe(grupo) {
-  return grupo.contenido?.nombre ?? 'Ejercicio sin nombre'
+  return grupo.contenido?.nombre ?? (grupo.tipo === 'rutina' ? 'Rutina sin nombre' : 'Ejercicio sin nombre')
+}
+
+// La rutina sigue a la vista de todos si es pública y activa.
+function rutinaPublica(grupo) {
+  return grupo.contenido?.visibilidad === 'publica' && grupo.contenido?.estado === 'activa'
+}
+
+const MENSAJES = {
+  retirar: nombre => `Se retiró «${nombre}» y se cerraron sus reportes. El video sigue en YouTube.`,
+  hacer_privada: nombre => `«${nombre}» ahora es privada (solo la ve su autor) y se cerraron sus reportes.`,
+  descartar: (nombre, tipo) => `Se descartaron los reportes de «${nombre}». ${tipo === 'rutina' ? 'La rutina' : 'El ejercicio'} sigue publicado.`,
 }
 
 function personaDe(perfil) {
@@ -52,7 +64,8 @@ async function cargar() {
   }
 }
 
-// decision: 'retirar' (retira el ejercicio y cierra los reportes) o 'descartar'.
+// decision: 'retirar' (ejercicio), 'hacer_privada' (rutina) o 'descartar'.
+// Primero se cambia el contenido y después se cierran sus reportes.
 async function resolver(grupo, decision) {
   procesando.value = grupo.clave
   error.value = ''
@@ -63,12 +76,13 @@ async function resolver(grupo, decision) {
       const actualizado = await ejercicioService.cambiarEstadoEjercicio(grupo.idContenido, 'retirado')
       emit('ejercicio-actualizado', actualizado)
     }
+    if (decision === 'hacer_privada' && grupo.contenido?.visibilidad === 'publica') {
+      await reporteService.hacerPrivadaRutina(grupo.idContenido)
+    }
     await reporteService.resolverReportes(grupo.reportes.map(reporte => reporte.id_reporte), decision)
 
     grupos.value = grupos.value.filter(otro => otro.clave !== grupo.clave)
-    mensaje.value = decision === 'retirar'
-      ? `Se retiró «${nombreDe(grupo)}» y se cerraron sus reportes. El video sigue en YouTube.`
-      : `Se descartaron los reportes de «${nombreDe(grupo)}». El ejercicio sigue publicado.`
+    mensaje.value = MENSAJES[decision](nombreDe(grupo), grupo.tipo)
   } catch (err) {
     console.error(err)
     error.value = reporteService.mensajeDeError(err)
@@ -100,13 +114,17 @@ onMounted(cargar)
     <ul v-else class="grupos">
       <li v-for="grupo in grupos" :key="grupo.clave" class="grupo">
         <div class="grupo-info">
-          <button type="button" class="titulo" @click="emit('ver', grupo.idContenido)">
+          <button v-if="grupo.tipo === 'ejercicio'" type="button" class="titulo" @click="emit('ver', grupo.idContenido)">
             {{ nombreDe(grupo) }}
           </button>
+          <p v-else class="titulo-rutina">
+            <span class="etiqueta">Rutina</span> {{ nombreDe(grupo) }}
+          </p>
           <p class="meta">
             De {{ personaDe(grupo.contenido?.creador) }} ·
             {{ plural(grupo.reportes.length, 'reporte', 'reportes') }}
-            <span v-if="grupo.contenido?.estado === 'retirado'" class="etiqueta aviso">Ya retirado</span>
+            <span v-if="grupo.tipo === 'ejercicio' && grupo.contenido?.estado === 'retirado'" class="etiqueta aviso">Ya retirado</span>
+            <span v-if="grupo.tipo === 'rutina' && !rutinaPublica(grupo)" class="etiqueta aviso">Ya no es pública</span>
           </p>
           <ul class="motivos" aria-label="Motivos">
             <li v-for="(cantidad, motivo) in grupo.motivos" :key="motivo" class="etiqueta">
@@ -125,7 +143,33 @@ onMounted(cargar)
           </details>
         </div>
 
-        <div v-if="confirmando === grupo.clave" class="confirmar" role="alert">
+        <!-- Rutinas: hacer privada (con confirmación) o descartar -->
+        <template v-if="grupo.tipo === 'rutina'">
+          <div v-if="confirmando === grupo.clave" class="confirmar" role="alert">
+            <p>¿Hacer privada «{{ nombreDe(grupo) }}»? Dejará de verse en Comunidad; solo la verá su autor.</p>
+            <div class="acciones">
+              <button type="button" class="boton secundario" :disabled="procesando === grupo.clave" @click="confirmando = ''">
+                Cancelar
+              </button>
+              <button type="button" class="boton peligro" :disabled="procesando === grupo.clave" @click="resolver(grupo, 'hacer_privada')">
+                {{ procesando === grupo.clave ? 'Guardando…' : 'Sí, hacer privada' }}
+              </button>
+            </div>
+          </div>
+          <div v-else class="acciones">
+            <button type="button" class="boton secundario" :disabled="procesando === grupo.clave" @click="resolver(grupo, 'descartar')">
+              Descartar reportes
+            </button>
+            <button v-if="rutinaPublica(grupo)" type="button" class="boton peligro" :disabled="procesando === grupo.clave" @click="confirmando = grupo.clave">
+              Hacer privada
+            </button>
+            <button v-else type="button" class="boton primario" :disabled="procesando === grupo.clave" @click="resolver(grupo, 'hacer_privada')">
+              Cerrar reportes
+            </button>
+          </div>
+        </template>
+
+        <div v-else-if="confirmando === grupo.clave" class="confirmar" role="alert">
           <p>¿Retirar «{{ nombreDe(grupo) }}»? Dejará de verse en la biblioteca.</p>
           <div class="acciones">
             <button type="button" class="boton secundario" :disabled="procesando === grupo.clave" @click="confirmando = ''">
@@ -254,6 +298,17 @@ onMounted(cargar)
 }
 .titulo:hover {
   color: #087f8c;
+}
+.titulo-rutina {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 700;
+}
+.titulo-rutina .etiqueta {
+  background: #d7f6f1;
+  color: #066a75;
 }
 .meta {
   margin: 0;
