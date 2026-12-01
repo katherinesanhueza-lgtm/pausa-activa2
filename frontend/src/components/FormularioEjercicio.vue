@@ -12,6 +12,8 @@ const props = defineProps({
   ejercicio: { type: Object, default: null },
   guardando: { type: Boolean, default: false },
   errorServidor: { type: String, default: '' },
+  // Dentro de una ventana modal el título ya lo muestra la ventana.
+  mostrarTitulo: { type: Boolean, default: true },
 })
 const emit = defineEmits(['guardar', 'cancelar'])
 
@@ -63,7 +65,7 @@ async function enviar() {
 
 <template>
   <form ref="formulario" class="formulario-ejercicio" novalidate @submit.prevent="enviar">
-    <h2>{{ editando ? 'Editar ejercicio' : 'Nuevo ejercicio' }}</h2>
+    <h2 v-if="mostrarTitulo">{{ editando ? 'Editar ejercicio' : 'Nuevo ejercicio' }}</h2>
 
     <div class="campo">
       <label :for="idDe('nombre')">Título</label>
@@ -194,7 +196,7 @@ async function enviar() {
 .grupo-video {
   gap: 12px;
   padding: 16px;
-  border: 1px solid var(--color-borde, #d0d0d0);
+  border: 1px solid var(--color-border, #d8e5ec);
   border-radius: 12px;
 }
 label,
@@ -209,7 +211,7 @@ legend {
   font-weight: 400;
 }
 .opcional {
-  color: var(--color-texto-suave, #555);
+  color: var(--color-texto-suave, #5c7d8d);
 }
 input:not([type='radio']),
 select,
@@ -217,7 +219,7 @@ textarea {
   width: 100%;
   box-sizing: border-box;
   padding: 10px 12px;
-  border: 1px solid var(--color-borde, #8a8a8a);
+  border: 1px solid var(--color-border-campo, #a9c1cd);
   border-radius: 8px;
   font: inherit;
   background: var(--color-fondo-campo, #fff);
@@ -256,7 +258,7 @@ textarea:focus-visible,
 .ayuda {
   margin: 0;
   font-size: 0.875rem;
-  color: var(--color-texto-suave, #555);
+  color: var(--color-texto-suave, #5c7d8d);
 }
 .error,
 .error-servidor {
@@ -293,10 +295,13 @@ textarea:focus-visible,
 .primario {
   border: 0;
   color: #fff;
-  background: var(--color-primario, #1f6feb);
+  background: var(--color-primary, #087f8c);
+}
+.primario:hover:not(:disabled) {
+  background: #066a75;
 }
 .secundario {
-  border: 1px solid var(--color-borde, #8a8a8a);
+  border: 1px solid var(--color-border-campo, #a9c1cd);
   color: inherit;
   background: transparent;
 }

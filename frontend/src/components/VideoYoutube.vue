@@ -94,7 +94,7 @@ function reproducir() {
   transition: background 0.15s;
 }
 .video-portada:hover .video-play {
-  background: var(--color-primario, #c4302b);
+  background: var(--color-primary, #087f8c);
 }
 .video-portada:focus-visible {
   outline: 3px solid var(--color-foco, #ffbf47);
