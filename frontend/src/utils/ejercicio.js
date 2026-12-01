@@ -1,6 +1,7 @@
 // RF-08: opciones, validaciones y conversión de un ejercicio.
 // No dependen de Vue ni de Supabase. Los nombres de los campos son los de la tabla ejercicio.
-import { esEnlaceYoutube, enlaceNormalizado, validarTramo, duracionDelTramo } from './youtube.js'
+import { validarTramo, duracionDelTramo } from './youtube.js'
+import { esVideoValido, enlaceParaGuardar } from './video.js'
 
 // En la base se guarda "valor"; en pantalla se muestra "texto".
 export const DIFICULTADES = [
@@ -77,8 +78,9 @@ export function validarEjercicio(datos) {
     errores.instrucciones = `Las instrucciones pueden tener hasta ${LARGO_MAXIMO.instrucciones} caracteres.`
   }
 
-  if (!limpio(datos.url_video)) errores.url_video = 'Pega el enlace del video de YouTube.'
-  else if (!esEnlaceYoutube(datos.url_video)) errores.url_video = 'El enlace no es un video válido de YouTube.'
+  // RF-09: enlace de YouTube o archivo de video (.mp4 o .webm, por ejemplo de Supabase Storage).
+  if (!limpio(datos.url_video)) errores.url_video = 'Pega el enlace del video: de YouTube o un archivo .mp4.'
+  else if (!esVideoValido(datos.url_video)) errores.url_video = 'El enlace no es un video válido. Usa un enlace de YouTube o uno que termine en .mp4.'
 
   const errorTramo = validarTramo(datos.segundo_inicio, datos.segundo_termino)
   if (errorTramo) {
@@ -107,7 +109,7 @@ export function aFilaEjercicio(datos, idUsuario) {
     zona_cuerpo: datos.zona_cuerpo,
     objetivo: limpio(datos.objetivo),
     instrucciones: limpio(datos.instrucciones) || null,
-    url_video: enlaceNormalizado(datos.url_video),
+    url_video: enlaceParaGuardar(datos.url_video),
     segundo_inicio: estaVacio(datos.segundo_inicio) ? 0 : Number(datos.segundo_inicio),
     segundo_termino: estaVacio(datos.segundo_termino) ? null : Number(datos.segundo_termino),
     duracion_segundos: calculada ?? Number(datos.duracion_segundos),

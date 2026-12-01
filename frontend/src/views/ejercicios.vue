@@ -19,7 +19,7 @@ import PanelReportes from '../components/PanelReportes.vue'
 import TarjetaEjercicio from '../components/TarjetaEjercicio.vue'
 import FormularioEjercicio from '../components/FormularioEjercicio.vue'
 import ModalEjercicio from '../components/ModalEjercicio.vue'
-import VideoYoutube from '../components/VideoYoutube.vue'
+import VideoEjercicio from '../components/VideoEjercicio.vue'
 
 const authStore = useAuthStore()
 
@@ -345,7 +345,7 @@ onMounted(() => {
       @cerrar="viendo = null"
     >
       <div class="detalle">
-        <VideoYoutube
+        <VideoEjercicio
           :enlace="viendo.url_video"
           :titulo="viendo.nombre"
           :inicio="viendo.segundo_inicio"

@@ -105,3 +105,10 @@ test('carga una fila de Supabase en el formulario para editarla', () => {
   assert.deepEqual(validarEjercicio(datos), {})
   assert.deepEqual(deFilaEjercicio(null), ejercicioVacio())
 })
+
+test('acepta un archivo .mp4 como video y lo guarda tal cual', () => {
+  const mp4 = 'https://abc.supabase.co/storage/v1/object/public/ejercicios/tijeras.mp4'
+  const datos = ejercicioValido({ url_video: mp4 })
+  assert.deepEqual(validarEjercicio(datos), {})
+  assert.equal(aFilaEjercicio(datos, 'u1').url_video, mp4)
+})

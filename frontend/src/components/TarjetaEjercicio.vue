@@ -27,6 +27,10 @@ const autor = computed(() => {
   <article class="tarjeta" :class="{ retirado: ejercicio.estado === 'retirado' }">
     <button type="button" class="portada" :aria-label="`Ver ${ejercicio.nombre}`" @click="emit('ver', ejercicio)">
       <img v-if="miniatura" :src="miniatura" alt="" loading="lazy">
+      <!-- Los archivos .mp4 no tienen miniatura: se muestra una portada simple. -->
+      <span v-else class="sin-miniatura" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="34" height="34"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
+      </span>
       <span class="duracion">{{ duracion }}</span>
     </button>
 
@@ -79,6 +83,14 @@ const autor = computed(() => {
   height: 100%;
   object-fit: cover;
   display: block;
+}
+.sin-miniatura {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(135deg, #153e52, #087f8c);
+  color: rgba(255, 255, 255, 0.85);
 }
 .portada:focus-visible,
 .titulo:focus-visible,

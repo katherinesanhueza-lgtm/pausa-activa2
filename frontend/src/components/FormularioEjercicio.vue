@@ -1,12 +1,14 @@
 <script setup>
-// RF-08: formulario para crear o editar un ejercicio, con su video de YouTube (RF-09).
+// RF-08: formulario para crear o editar un ejercicio, con su video (RF-09):
+// un enlace de YouTube o un archivo .mp4 (por ejemplo, de Supabase Storage).
 // No guarda en Supabase: emite "guardar" con los datos ya validados y la pantalla que
 // lo usa los convierte con aFilaEjercicio() y los guarda.
 // RF-15: si "pedirTerminos" es true, no deja publicar sin aceptar los términos.
 import { computed, nextTick, reactive, ref, useId, watch } from 'vue'
-import VideoYoutube from './VideoYoutube.vue'
+import VideoEjercicio from './VideoEjercicio.vue'
 import { CATEGORIAS, DIFICULTADES, ZONAS_CUERPO, LARGO_MAXIMO, deFilaEjercicio, validarEjercicio } from '../utils/ejercicio.js'
-import { esEnlaceYoutube, segundoDelEnlace, duracionDelTramo, validarTramo } from '../utils/youtube.js'
+import { segundoDelEnlace, duracionDelTramo, validarTramo } from '../utils/youtube.js'
+import { esVideoValido } from '../utils/video.js'
 import { PUNTOS_TERMINOS } from '../utils/terminos.js'
 
 const props = defineProps({
@@ -44,7 +46,7 @@ const errores = computed(() => {
 })
 // Los errores se muestran recién después del primer intento de guardar.
 const visibles = computed(() => (intentoGuardar.value ? errores.value : {}))
-const videoValido = computed(() => esEnlaceYoutube(datos.url_video))
+const videoValido = computed(() => esVideoValido(datos.url_video))
 const tramoValido = computed(() => validarTramo(datos.segundo_inicio, datos.segundo_termino) === null)
 const duracionCalculada = computed(() => duracionDelTramo(datos.segundo_inicio, datos.segundo_termino))
 
@@ -136,15 +138,15 @@ async function enviar() {
     </div>
 
     <fieldset class="campo grupo-video">
-      <legend>Video de YouTube</legend>
+      <legend>Video del ejercicio</legend>
       <div class="campo">
         <label :for="idDe('video')">Enlace del video</label>
-        <input :id="idDe('video')" v-model="datos.url_video" type="url" inputmode="url" placeholder="https://youtu.be/…" autocomplete="off" :aria-invalid="Boolean(visibles.url_video)" :aria-describedby="describe('url_video', true)">
-        <p :id="idDe('url_video-ayuda')" class="ayuda">Súbelo a YouTube como «no listado» y pega aquí el enlace.</p>
+        <input :id="idDe('video')" v-model="datos.url_video" type="url" inputmode="url" placeholder="https://youtu.be/… o https://….mp4" autocomplete="off" :aria-invalid="Boolean(visibles.url_video)" :aria-describedby="describe('url_video', true)">
+        <p :id="idDe('url_video-ayuda')" class="ayuda">Pega el enlace de YouTube (puedes subirlo como «no listado») o el enlace de un archivo .mp4.</p>
         <p v-if="visibles.url_video" :id="idDe('url_video-error')" class="error">{{ visibles.url_video }}</p>
       </div>
 
-      <VideoYoutube
+      <VideoEjercicio
         v-if="videoValido"
         :enlace="datos.url_video"
         :titulo="datos.nombre || 'Vista previa del video'"
