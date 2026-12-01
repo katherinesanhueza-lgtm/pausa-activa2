@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 // Por las reglas de acceso (RLS), cada usuario crea y ve sus propios reportes,
 // y solo el admin ve todos y los resuelve.
 
-// Para el panel del admin: el reporte, quién lo hizo y el ejercicio reportado con su autor.
+// Para el panel del admin: el reporte, quién lo hizo y el ejercicio o la rutina reportada con su autor.
 const CAMPOS_ADMIN = `
   id_reporte,
   id_ejercicio,
@@ -17,6 +17,13 @@ const CAMPOS_ADMIN = `
   ejercicio (
     id_ejercicio,
     nombre,
+    estado,
+    creador:perfiles ( nombre, apellido )
+  ),
+  rutina (
+    id_rutina,
+    nombre,
+    visibilidad,
     estado,
     creador:perfiles ( nombre, apellido )
   )
@@ -46,14 +53,27 @@ export async function ejerciciosQueReporte(idUsuario) {
   return (data || []).map(fila => fila.id_ejercicio)
 }
 
-// Admin: reportes de ejercicios sin revisar, del más nuevo al más antiguo.
-// Los de rutinas se suman cuando exista el módulo de rutinas (RF-05).
+// ¿El usuario ya reportó esta rutina y sigue sin revisar?
+export async function yaReporteRutina(idUsuario, idRutina) {
+  const { data, error } = await supabase
+    .from('reporte')
+    .select('id_reporte')
+    .eq('id_usuario_reporta', idUsuario)
+    .eq('id_rutina', idRutina)
+    .eq('estado', 'pendiente')
+    .limit(1)
+
+  if (error) throw error
+
+  return (data || []).length > 0
+}
+
+// Admin: reportes de ejercicios y rutinas sin revisar, del más nuevo al más antiguo.
 export async function listarReportesPendientes() {
   const { data, error } = await supabase
     .from('reporte')
     .select(CAMPOS_ADMIN)
     .eq('estado', 'pendiente')
-    .not('id_ejercicio', 'is', null)
     .order('fecha_reporte', { ascending: false })
 
   if (error) throw error
@@ -61,7 +81,24 @@ export async function listarReportesPendientes() {
   return data || []
 }
 
-// Admin: cierra varios reportes con su decisión ('retirar' o 'descartar').
+// Admin: hace privada una rutina reportada (solo la ve su autor). No la borra.
+export async function hacerPrivadaRutina(idRutina) {
+  const { data, error } = await supabase
+    .from('rutina')
+    .update({ visibilidad: 'privada', fecha_actualizacion: new Date().toISOString() })
+    .eq('id_rutina', idRutina)
+    .select('id_rutina')
+
+  if (error) throw error
+
+  if (!data?.length) {
+    const sinPermiso = new Error('No se pudo cambiar la rutina')
+    sinPermiso.code = '42501'
+    throw sinPermiso
+  }
+}
+
+// Admin: cierra varios reportes con su decisión ('retirar', 'hacer_privada' o 'descartar').
 export async function resolverReportes(idsReportes, decision) {
   const { data, error } = await supabase
     .from('reporte')

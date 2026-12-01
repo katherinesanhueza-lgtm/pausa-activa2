@@ -46,3 +46,15 @@ test('con la misma cantidad, primero el reporte más reciente', () => {
   assert.deepEqual(grupos.map(g => g.clave), ['rutina-5', 'ejercicio-1'])
   assert.equal(grupos[0].tipo, 'rutina')
 })
+
+test('una rutina se reporta con su id y el admin la ve agrupada con sus datos', () => {
+  assert.deepEqual(aFilaReporte({ motivo: 'inapropiado', descripcion: '' }, { idUsuario: 'u2', idRutina: 5 }), {
+    id_usuario_reporta: 'u2', id_ejercicio: null, id_rutina: 5, motivo: 'inapropiado', descripcion: null,
+  })
+  const [grupo] = agruparReportes([
+    { id_reporte: 8, id_ejercicio: null, id_rutina: 5, motivo: 'inapropiado', fecha_reporte: '2026-12-01T10:00:00+00:00', rutina: { nombre: 'Pausa', visibilidad: 'publica' } },
+  ])
+  assert.equal(grupo.tipo, 'rutina')
+  assert.equal(grupo.idContenido, 5)
+  assert.equal(grupo.contenido.visibilidad, 'publica')
+})

@@ -2,6 +2,7 @@
 import { onMounted, ref, watch } from 'vue'
 import PausaPlayer from '../components/PausaPlayer.vue'
 import CopiarRutina from '../components/CopiarRutina.vue' // RF-05b
+import ReportarRutina from '../components/ReportarRutina.vue' // RF-16
 import { creditosDeRutinas } from '../services/copiaRutinaService' // RF-05b
 import { listarPausasComunidad } from '../services/pausaActivaService'
 
@@ -134,6 +135,7 @@ onMounted(cargarPausas)
               @click="reproducirPausa(pausa)"
             >Reproducir pausa</button>
             <CopiarRutina :rutina="pausa" @copiada="cargarPausas" />
+            <ReportarRutina :rutina="pausa" />
           </article>
         </div>
       </section>
