@@ -1,12 +1,14 @@
 <script setup>
 // RF-08: biblioteca de ejercicios. Lista los ejercicios, permite subir uno nuevo
 // y editar los propios. Cada ejercicio muestra su video de YouTube (RF-09).
-// Los filtros y la búsqueda de la biblioteca (RF-10) se agregan después.
+// RF-10: búsqueda por texto y filtros por categoría, dificultad y zona del cuerpo.
 import { computed, onMounted, ref } from 'vue'
 import { useAuthStore } from '../stores/authStore'
 import * as ejercicioService from '../services/ejercicioService'
 import { aFilaEjercicio, CATEGORIAS, DIFICULTADES, ZONAS_CUERPO, textoDe } from '../utils/ejercicio.js'
+import { filtrosVacios, filtrarEjercicios, hayFiltros } from '../utils/biblioteca.js'
 import { formatearSegundos } from '../utils/youtube.js'
+import FiltrosEjercicios from '../components/FiltrosEjercicios.vue'
 import TarjetaEjercicio from '../components/TarjetaEjercicio.vue'
 import FormularioEjercicio from '../components/FormularioEjercicio.vue'
 import ModalEjercicio from '../components/ModalEjercicio.vue'
@@ -17,7 +19,7 @@ const authStore = useAuthStore()
 const ejercicios = ref([])
 const cargando = ref(true)
 const error = ref('')
-const soloMios = ref(false)
+const filtros = ref(filtrosVacios())
 const mensajeExito = ref('')
 
 const formularioAbierto = ref(false)
@@ -37,8 +39,22 @@ function esPropio(ejercicio) {
 }
 
 const visibles = computed(() =>
-  soloMios.value ? ejercicios.value.filter(esPropio) : ejercicios.value
+  filtrarEjercicios(ejercicios.value, filtros.value, idUsuario.value)
 )
+
+function plural(cantidad) {
+  return cantidad === 1 ? 'ejercicio' : 'ejercicios'
+}
+
+const textoContador = computed(() => {
+  const total = ejercicios.value.length
+  if (!hayFiltros(filtros.value)) return `${total} ${plural(total)}`
+  return `Mostrando ${visibles.value.length} de ${total} ${plural(total)}`
+})
+
+function limpiarFiltros() {
+  filtros.value = filtrosVacios()
+}
 
 const pasos = computed(() =>
   (viendo.value?.instrucciones || '')
@@ -136,15 +152,11 @@ onMounted(cargar)
       </button>
     </div>
 
-    <div class="barra">
-      <label class="solo-mios">
-        <input v-model="soloMios" type="checkbox">
-        Solo mis ejercicios
-      </label>
-      <span v-if="!cargando && !error" class="contador">
-        {{ visibles.length }} {{ visibles.length === 1 ? 'ejercicio' : 'ejercicios' }}
-      </span>
-    </div>
+    <!-- Búsqueda y filtros (RF-10) -->
+    <template v-if="!cargando && !error && ejercicios.length">
+      <FiltrosEjercicios v-model="filtros" @limpiar="limpiarFiltros" />
+      <p class="contador" aria-live="polite">{{ textoContador }}</p>
+    </template>
 
     <!-- Cargando -->
     <div v-if="cargando" class="estado-pantalla">Cargando ejercicios…</div>
@@ -156,11 +168,20 @@ onMounted(cargar)
     </div>
 
     <!-- Sin ejercicios -->
-    <div v-else-if="!visibles.length" class="estado-pantalla">
-      <h2>{{ soloMios ? 'Todavía no has subido ejercicios' : 'Aún no hay ejercicios en la biblioteca' }}</h2>
+    <div v-else-if="!ejercicios.length" class="estado-pantalla">
+      <h2>Aún no hay ejercicios en la biblioteca</h2>
       <p v-if="puedeSubir">Sube el primero: pega el enlace de YouTube y completa los datos.</p>
       <button v-if="puedeSubir" type="button" class="boton-subir oscuro" @click="abrirNuevo">
         Subir mi primer ejercicio
+      </button>
+    </div>
+
+    <!-- Ningún ejercicio cumple los filtros -->
+    <div v-else-if="!visibles.length" class="estado-pantalla">
+      <h2>No hay ejercicios con estos filtros</h2>
+      <p>Prueba con otras palabras o quita algún filtro.</p>
+      <button type="button" class="boton-subir oscuro" @click="limpiarFiltros">
+        Limpiar filtros
       </button>
     </div>
 
@@ -298,31 +319,14 @@ onMounted(cargar)
 }
 
 .boton-subir:focus-visible,
-.boton-editar:focus-visible,
-.solo-mios input:focus-visible {
+.boton-editar:focus-visible {
   outline: 3px solid #ffbf47;
   outline-offset: 2px;
 }
 
-.barra {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
-}
-
-.solo-mios {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  cursor: pointer;
-}
-
 .contador {
-  color: #718da0;
+  margin: 0 0 12px;
+  color: #5c7d8d;
   font-size: 13px;
 }
 
