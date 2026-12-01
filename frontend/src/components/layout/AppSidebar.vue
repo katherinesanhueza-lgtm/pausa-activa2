@@ -18,7 +18,7 @@ const opciones = [
     roles: ['admin', 'colegio', 'docente']
   },
   {
-    nombre: 'Mis rutinas',
+    nombre: 'Crear pausa activa',
     ruta: '/rutinas',
     icono: '▤',
     roles: ['admin', 'docente']
