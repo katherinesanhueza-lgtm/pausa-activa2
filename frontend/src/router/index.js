@@ -14,6 +14,7 @@ import CambiarContrasenaView from '../views/CambiarContrasenaView.vue'
 import UsuariosView from '../views/usuarios.vue'
 import EjerciciosView from '../views/ejercicios.vue'
 import RutinasView from '../views/rutinas.vue'
+import ComunidadView from '../views/ComunidadView.vue'
 import ModoClaseView from '../views/modoClase.vue'
 import VistaPendiente from '../views/VistaPendiente.vue'
 import DocentesView from '../views/DocentesView.vue'
@@ -68,7 +69,7 @@ const routes = [
       {
         path: 'comunidad',
         name: 'comunidad',
-        component: VistaPendiente,
+        component: ComunidadView,
         meta: {
           titulo: 'Comunidad',
           roles: ['admin', 'colegio', 'docente']
@@ -100,7 +101,7 @@ const routes = [
         name: 'rutinas',
         component: RutinasView,
         meta: {
-          titulo: 'Mis rutinas',
+          titulo: 'Crear pausa activa',
           roles: ['admin', 'docente']
         }
       },

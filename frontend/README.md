@@ -4,7 +4,15 @@ Base del proyecto en Vue 3, JavaScript y Vite.
 
 ## Desarrollo local
 
-Con Node.js 22.18 o 24 LTS instalado, abre una terminal en la carpeta del proyecto y ejecuta:
+Con Node.js 22.18 o 24 LTS instalado, copia `.env.example` a `.env` y reemplaza los valores de ejemplo por la URL y la clave publicable del proyecto Supabase. No compartas ni subas `.env`; está excluido por `.gitignore`.
+
+En PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Después, abre una terminal en la carpeta del proyecto y ejecuta:
 
 ```sh
 npm install
@@ -14,6 +22,12 @@ npm run dev
 Abre la dirección que indique la terminal. La pantalla inicial está en `src/App.vue`.
 
 Para verificar la compilación, ejecuta `npm run build`.
+
+## Crear pausas activas
+
+La opción **Crear pausa activa** está disponible en `/rutinas` para administradores y docentes. El catálogo carga los ejercicios activos de Supabase; quien tenga permiso de creación puede ordenarlos, asignar nombre, intensidad y visibilidad, y guardar la pausa.
+
+Para reutilizar el esquema actual, una pausa se guarda como una fila de `rutina`, una parte de tipo `sesion` en `rutina_partes` y sus ejercicios ordenados en `rutina_ejercicio`. La visibilidad pública o privada se guarda en `rutina.visibilidad`, y las políticas RLS existentes controlan quién puede crearla. Deben estar aplicadas las tablas y políticas de `supabase/schema_V3.sql`; no se usa el servidor ni las tablas PostgreSQL del proyecto anterior.
 
 ## Trabajo en equipo
 
