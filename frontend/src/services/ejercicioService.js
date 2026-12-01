@@ -66,6 +66,12 @@ export async function actualizarEjercicio(idEjercicio, cambios) {
   return data
 }
 
+// RF-15: el admin retira un ejercicio de la plataforma ('retirado') o lo restaura ('activo').
+// Retirarlo no borra el video de YouTube: solo deja de verse en la biblioteca.
+export async function cambiarEstadoEjercicio(idEjercicio, estado) {
+  return actualizarEjercicio(idEjercicio, { estado })
+}
+
 // Convierte los errores de Supabase en mensajes para el docente.
 export function mensajeDeError(error) {
   switch (error?.code) {

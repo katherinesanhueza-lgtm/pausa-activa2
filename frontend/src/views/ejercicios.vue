@@ -2,9 +2,11 @@
 // RF-08: biblioteca de ejercicios. Lista los ejercicios, permite subir uno nuevo
 // y editar los propios. Cada ejercicio muestra su video de YouTube (RF-09).
 // RF-10: búsqueda por texto y filtros por categoría, dificultad y zona del cuerpo.
+// RF-15: términos antes del primer ejercicio, y el admin retira o restaura ejercicios.
 import { computed, onMounted, ref } from 'vue'
 import { useAuthStore } from '../stores/authStore'
 import * as ejercicioService from '../services/ejercicioService'
+import * as terminosService from '../services/terminosService'
 import { aFilaEjercicio, CATEGORIAS, DIFICULTADES, ZONAS_CUERPO, textoDe } from '../utils/ejercicio.js'
 import { filtrosVacios, filtrarEjercicios, hayFiltros } from '../utils/biblioteca.js'
 import { formatearSegundos } from '../utils/youtube.js'
@@ -27,6 +29,12 @@ const enEdicion = ref(null) // ejercicio que se está editando; null si es uno n
 const guardando = ref(false)
 const errorGuardar = ref('')
 const viendo = ref(null) // ejercicio abierto en el detalle
+
+// RF-15
+const terminosAceptados = ref(false)
+const confirmandoRetiro = ref(false)
+const cambiandoEstado = ref(false)
+const errorModeracion = ref('')
 
 // RF-08: el docente siempre puede subir ejercicios; otros perfiles, solo con el permiso.
 const puedeSubir = computed(() =>
@@ -81,6 +89,52 @@ async function cargar() {
   }
 }
 
+// RF-15: si el docente ya aceptó los términos, el formulario no se los vuelve a pedir.
+async function revisarTerminos() {
+  if (!puedeSubir.value || !idUsuario.value) return
+
+  try {
+    terminosAceptados.value = await terminosService.yaAceptoTerminos(idUsuario.value)
+  } catch (err) {
+    // Si no se pudo revisar, se piden de nuevo: aceptarlos dos veces no hace daño.
+    console.error(err)
+    terminosAceptados.value = false
+  }
+}
+
+function reemplazarEnLista(actualizado) {
+  ejercicios.value = ejercicios.value.map(ejercicio =>
+    ejercicio.id_ejercicio === actualizado.id_ejercicio ? actualizado : ejercicio
+  )
+}
+
+function verEjercicio(ejercicio) {
+  viendo.value = ejercicio
+  confirmandoRetiro.value = false
+  errorModeracion.value = ''
+}
+
+// RF-15: el admin retira el ejercicio ('retirado') o lo devuelve a la biblioteca ('activo').
+async function cambiarEstado(estado) {
+  cambiandoEstado.value = true
+  errorModeracion.value = ''
+
+  try {
+    const actualizado = await ejercicioService.cambiarEstadoEjercicio(viendo.value.id_ejercicio, estado)
+    reemplazarEnLista(actualizado)
+    viendo.value = actualizado
+    confirmandoRetiro.value = false
+    mensajeExito.value = estado === 'retirado'
+      ? 'El ejercicio se retiró de la plataforma. El video sigue en YouTube.'
+      : 'El ejercicio volvió a la biblioteca.'
+  } catch (err) {
+    console.error(err)
+    errorModeracion.value = ejercicioService.mensajeDeError(err)
+  } finally {
+    cambiandoEstado.value = false
+  }
+}
+
 function abrirNuevo() {
   enEdicion.value = null
   errorGuardar.value = ''
@@ -109,11 +163,14 @@ async function guardar(datos) {
         enEdicion.value.id_ejercicio,
         aFilaEjercicio(datos)
       )
-      ejercicios.value = ejercicios.value.map(ejercicio =>
-        ejercicio.id_ejercicio === actualizado.id_ejercicio ? actualizado : ejercicio
-      )
+      reemplazarEnLista(actualizado)
       mensajeExito.value = 'Los cambios del ejercicio quedaron guardados.'
     } else {
+      // RF-15: primero queda registrado que aceptó los términos.
+      if (!terminosAceptados.value) {
+        await terminosService.aceptarTerminos(idUsuario.value)
+        terminosAceptados.value = true
+      }
       const nuevo = await ejercicioService.crearEjercicio(
         aFilaEjercicio(datos, idUsuario.value)
       )
@@ -129,7 +186,10 @@ async function guardar(datos) {
   }
 }
 
-onMounted(cargar)
+onMounted(() => {
+  cargar()
+  revisarTerminos()
+})
 </script>
 
 <template>
@@ -192,7 +252,7 @@ onMounted(cargar)
         :key="ejercicio.id_ejercicio"
         :ejercicio="ejercicio"
         :es-propio="esPropio(ejercicio)"
-        @ver="viendo = $event"
+        @ver="verEjercicio"
         @editar="abrirEdicion"
       />
     </div>
@@ -210,6 +270,7 @@ onMounted(cargar)
         :guardando="guardando"
         :error-servidor="errorGuardar"
         :mostrar-titulo="false"
+        :pedir-terminos="!enEdicion && !terminosAceptados"
         @guardar="guardar"
         @cancelar="cerrarFormulario"
       />
@@ -234,7 +295,12 @@ onMounted(cargar)
           <span class="etiqueta destacada">{{ textoDe(CATEGORIAS, viendo.categoria) }}</span>
           <span class="etiqueta">Dificultad {{ textoDe(DIFICULTADES, viendo.dificultad).toLowerCase() }}</span>
           <span class="etiqueta">{{ textoDe(ZONAS_CUERPO, viendo.zona_cuerpo) }}</span>
+          <span v-if="viendo.estado === 'retirado'" class="etiqueta aviso">Retirado</span>
         </div>
+
+        <p v-if="viendo.estado === 'retirado'" class="aviso-retirado">
+          Este ejercicio está retirado de la plataforma: solo lo ven su autor y el administrador.
+        </p>
 
         <p>{{ viendo.descripcion }}</p>
 
@@ -251,6 +317,44 @@ onMounted(cargar)
         <div v-if="esPropio(viendo)" class="acciones-detalle">
           <button type="button" class="boton-editar" @click="abrirEdicion(viendo)">Editar ejercicio</button>
         </div>
+
+        <!-- RF-15: moderación, solo para el administrador -->
+        <section v-if="authStore.esAdmin" class="moderacion" aria-labelledby="titulo-moderacion">
+          <h3 id="titulo-moderacion">Moderación</h3>
+
+          <template v-if="viendo.estado === 'activo'">
+            <div v-if="confirmandoRetiro" class="confirmar" role="alert">
+              <p>¿Retirar «{{ viendo.nombre }}»? Dejará de verse en la biblioteca. El video no se borra de YouTube.</p>
+              <div class="botones">
+                <button type="button" class="boton-secundario" :disabled="cambiandoEstado" @click="confirmandoRetiro = false">
+                  Cancelar
+                </button>
+                <button type="button" class="boton-peligro" :disabled="cambiandoEstado" @click="cambiarEstado('retirado')">
+                  {{ cambiandoEstado ? 'Retirando…' : 'Sí, retirar' }}
+                </button>
+              </div>
+            </div>
+            <template v-else>
+              <p>Si el ejercicio no cumple los términos, puedes retirarlo de la plataforma.</p>
+              <div class="botones">
+                <button type="button" class="boton-peligro" @click="confirmandoRetiro = true">
+                  Retirar de la plataforma
+                </button>
+              </div>
+            </template>
+          </template>
+
+          <template v-else>
+            <p>Si se retiró por error, puedes devolverlo a la biblioteca.</p>
+            <div class="botones">
+              <button type="button" class="boton-editar" :disabled="cambiandoEstado" @click="cambiarEstado('activo')">
+                {{ cambiandoEstado ? 'Restaurando…' : 'Restaurar ejercicio' }}
+              </button>
+            </div>
+          </template>
+
+          <p v-if="errorModeracion" class="error-moderacion" role="alert">{{ errorModeracion }}</p>
+        </section>
       </div>
     </ModalEjercicio>
 
@@ -442,8 +546,91 @@ onMounted(cargar)
   font-weight: 700;
 }
 
-.boton-editar:hover {
+.boton-editar:hover:not(:disabled) {
   background: #066a75;
+}
+
+.etiqueta.aviso {
+  background: #fff2ce;
+  color: #7a5a14;
+}
+
+.aviso-retirado {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fff8e6;
+  color: #7a5a14;
+  font-size: 14px;
+}
+
+.moderacion {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 16px;
+  border: 1px solid #d8e5ec;
+  border-radius: 12px;
+  background: #f3f8fb;
+}
+
+.moderacion h3 {
+  margin: 0;
+}
+
+.moderacion p {
+  font-size: 14px;
+}
+
+.confirmar {
+  display: grid;
+  gap: 10px;
+}
+
+.botones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.boton-peligro,
+.boton-secundario {
+  min-height: 42px;
+  padding: 0 18px;
+  border-radius: 8px;
+  font-weight: 700;
+}
+
+.boton-peligro {
+  border: 0;
+  background: #b42318;
+  color: white;
+}
+
+.boton-peligro:hover:not(:disabled) {
+  background: #912018;
+}
+
+.boton-secundario {
+  border: 1px solid #a9c1cd;
+  background: white;
+  color: #153e52;
+}
+
+.boton-peligro:disabled,
+.boton-secundario:disabled,
+.boton-editar:disabled {
+  opacity: 0.6;
+}
+
+.boton-peligro:focus-visible,
+.boton-secundario:focus-visible {
+  outline: 3px solid #ffbf47;
+  outline-offset: 2px;
+}
+
+.error-moderacion {
+  color: #b42318;
 }
 
 @media (max-width: 600px) {
