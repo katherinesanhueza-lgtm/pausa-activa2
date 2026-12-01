@@ -1,6 +1,8 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import PausaPlayer from '../components/PausaPlayer.vue'
+import CopiarRutina from '../components/CopiarRutina.vue' // RF-05b
+import { creditosDeRutinas } from '../services/copiaRutinaService' // RF-05b
 import { listarPausasComunidad } from '../services/pausaActivaService'
 
 const propias = ref([])
@@ -8,6 +10,10 @@ const comunidad = ref([])
 const cargando = ref(true)
 const error = ref('')
 const pausaEnReproduccion = ref(null)
+
+// RF-05b: crédito «Adaptada de…» de las pausas que son copias.
+const creditos = ref({})
+watch([propias, comunidad], async ([a, b]) => { creditos.value = await creditosDeRutinas([...a, ...b].map(p => p.id_rutina)) })
 
 async function cargarPausas() {
   cargando.value = true
@@ -81,6 +87,7 @@ onMounted(cargarPausas)
                 {{ pausa.visibilidad === 'publica' ? 'Pública' : 'Privada' }}
               </span>
             </div>
+            <p v-if="creditos[pausa.id_rutina]" class="credito">Adaptada de {{ creditos[pausa.id_rutina] }}</p>
             <p class="description">{{ pausa.descripcion || 'Sin descripción.' }}</p>
             <div class="card-meta">
               <span>Intensidad: {{ pausa.intensidad || 'No especificada' }}</span>
@@ -113,6 +120,7 @@ onMounted(cargarPausas)
               <h3>{{ pausa.nombre }}</h3>
               <span class="tag public-tag">Pública</span>
             </div>
+            <p v-if="creditos[pausa.id_rutina]" class="credito">Adaptada de {{ creditos[pausa.id_rutina] }}</p>
             <p class="description">{{ pausa.descripcion || 'Sin descripción.' }}</p>
             <div class="card-meta">
               <span>Intensidad: {{ pausa.intensidad || 'No especificada' }}</span>
@@ -125,6 +133,7 @@ onMounted(cargarPausas)
               type="button"
               @click="reproducirPausa(pausa)"
             >Reproducir pausa</button>
+            <CopiarRutina :rutina="pausa" @copiada="cargarPausas" />
           </article>
         </div>
       </section>
@@ -160,6 +169,7 @@ onMounted(cargarPausas)
 .tag { flex: 0 0 auto; border-radius: 99px; padding: 5px 9px; font-size: 10px; font-weight: 700; }
 .public-tag { background: #e4f6f5; color: #087f8c; }
 .private-tag { background: #f1f3f5; color: #657985; }
+.credito { margin: 10px 0 0; color: #066a75; font-size: 11px; font-weight: 600; } /* RF-05b */
 .description { min-height: 38px; margin: 13px 0; color: #627f8c; font-size: 12px; line-height: 1.6; }
 .card-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; border-top: 1px solid #e5eef2; padding-top: 12px; color: #617c89; font-size: 10px; }
 .play-button { width: 100%; min-height: 38px; margin-top: 14px; border: 1px solid #b7d9de; border-radius: 8px; background: white; padding: 8px 12px; color: #087f8c; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
