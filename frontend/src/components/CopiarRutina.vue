@@ -103,89 +103,92 @@ async function guardar() {
 </script>
 
 <template>
-  <button v-if="puedeCopiar" type="button" class="boton-copiar" @click="abrir">Copiar y adaptar</button>
+  <div class="accion-rutina">
+    <button v-if="puedeCopiar" type="button" class="boton-copiar" @click="abrir">Copiar y adaptar</button>
 
-  <ModalEjercicio
-    v-if="abierta"
-    titulo="Copiar y adaptar"
-    :subtitulo="`Basada en «${rutina.nombre}». Se guarda como una rutina tuya.`"
-    :bloqueado="guardando"
-    @cerrar="cerrar"
-  >
-    <p v-if="cargando" role="status" class="estado">Cargando la rutina…</p>
-    <p v-else-if="!original" role="alert" class="mensaje error">{{ errorGeneral }}</p>
+    <ModalEjercicio
+      v-if="abierta"
+      titulo="Copiar y adaptar"
+      :subtitulo="`Basada en «${rutina.nombre}». Se guarda como una rutina tuya.`"
+      :bloqueado="guardando"
+      @cerrar="cerrar"
+    >
+      <p v-if="cargando" role="status" class="estado">Cargando la rutina…</p>
+      <p v-else-if="!original" role="alert" class="mensaje error">{{ errorGeneral }}</p>
 
-    <form v-else class="copia" novalidate @submit.prevent="guardar">
-      <p class="credito">
-        <strong>Crédito al autor original:</strong> tu copia dirá «Adaptada de {{ credito }}».
-      </p>
-      <p v-if="omitidos" class="mensaje aviso">
-        {{ omitidos === 1 ? '1 ejercicio de la rutina original ya no está disponible y no se copia.' : `${omitidos} ejercicios de la rutina original ya no están disponibles y no se copian.` }}
-      </p>
+      <form v-else class="copia" novalidate @submit.prevent="guardar">
+        <p class="credito">
+          <strong>Crédito al autor original:</strong> tu copia dirá «Adaptada de {{ credito }}».
+        </p>
+        <p v-if="omitidos" class="mensaje aviso">
+          {{ omitidos === 1 ? '1 ejercicio de la rutina original ya no está disponible y no se copia.' : `${omitidos} ejercicios de la rutina original ya no están disponibles y no se copian.` }}
+        </p>
 
-      <label :for="`${id}-nombre`">Nombre</label>
-      <input :id="`${id}-nombre`" v-model="datos.nombre" type="text" maxlength="150" :aria-invalid="intento && !!errores.nombre">
-      <p v-if="intento && errores.nombre" class="error-campo">{{ errores.nombre }}</p>
+        <label :for="`${id}-nombre`">Nombre</label>
+        <input :id="`${id}-nombre`" v-model="datos.nombre" type="text" maxlength="150" :aria-invalid="intento && !!errores.nombre">
+        <p v-if="intento && errores.nombre" class="error-campo">{{ errores.nombre }}</p>
 
-      <label :for="`${id}-descripcion`">Descripción <span class="opcional">(opcional)</span></label>
-      <textarea :id="`${id}-descripcion`" v-model="datos.descripcion" rows="2" placeholder="Ej.: versión para cursos más grandes" />
+        <label :for="`${id}-descripcion`">Descripción <span class="opcional">(opcional)</span></label>
+        <textarea :id="`${id}-descripcion`" v-model="datos.descripcion" rows="2" placeholder="Ej.: versión para cursos más grandes" />
 
-      <div class="fila">
-        <div>
-          <label :for="`${id}-intensidad`">Intensidad</label>
-          <select :id="`${id}-intensidad`" v-model="datos.intensidad">
-            <option v-for="opcion in INTENSIDADES" :key="opcion">{{ opcion }}</option>
-          </select>
+        <div class="fila">
+          <div>
+            <label :for="`${id}-intensidad`">Intensidad</label>
+            <select :id="`${id}-intensidad`" v-model="datos.intensidad">
+              <option v-for="opcion in INTENSIDADES" :key="opcion">{{ opcion }}</option>
+            </select>
+          </div>
+          <div>
+            <label :for="`${id}-visibilidad`">Quién la ve</label>
+            <select :id="`${id}-visibilidad`" v-model="datos.visibilidad">
+              <option value="privada">Solo yo (privada)</option>
+              <option value="publica">Toda la comunidad (pública)</option>
+            </select>
+          </div>
         </div>
-        <div>
-          <label :for="`${id}-visibilidad`">Quién la ve</label>
-          <select :id="`${id}-visibilidad`" v-model="datos.visibilidad">
-            <option value="privada">Solo yo (privada)</option>
-            <option value="publica">Toda la comunidad (pública)</option>
-          </select>
+
+        <div class="titulo-lista">
+          <h3>Ejercicios ({{ items.length }})</h3>
+          <span>Duración total: {{ formatearSegundos(duracionTotal) }}</span>
         </div>
-      </div>
+        <p v-if="intento && errores.ejercicios" class="error-campo">{{ errores.ejercicios }}</p>
+        <ol class="lista">
+          <li v-for="(item, indice) in items" :key="`${indice}-${item.ejercicio.id_ejercicio}`">
+            <span class="nombre-ejercicio">
+              {{ item.ejercicio.nombre }}
+              <small>{{ formatearSegundos(item.ejercicio.duracion_segundos) }}<template v-if="variasPartes"> · {{ partes[item.parte].nombre }}</template></small>
+            </span>
+            <span class="acciones">
+              <button type="button" :aria-label="`Subir ${item.ejercicio.nombre}`" :disabled="indice === 0 || items[indice - 1].parte !== item.parte" @click="mover(indice, -1)">↑</button>
+              <button type="button" :aria-label="`Bajar ${item.ejercicio.nombre}`" :disabled="indice === items.length - 1 || items[indice + 1].parte !== item.parte" @click="mover(indice, 1)">↓</button>
+              <button type="button" class="quitar" :aria-label="`Quitar ${item.ejercicio.nombre}`" @click="quitar(indice)">Quitar</button>
+            </span>
+          </li>
+        </ol>
 
-      <div class="titulo-lista">
-        <h3>Ejercicios ({{ items.length }})</h3>
-        <span>Duración total: {{ formatearSegundos(duracionTotal) }}</span>
-      </div>
-      <p v-if="intento && errores.ejercicios" class="error-campo">{{ errores.ejercicios }}</p>
-      <ol class="lista">
-        <li v-for="(item, indice) in items" :key="`${indice}-${item.ejercicio.id_ejercicio}`">
-          <span class="nombre-ejercicio">
-            {{ item.ejercicio.nombre }}
-            <small>{{ formatearSegundos(item.ejercicio.duracion_segundos) }}<template v-if="variasPartes"> · {{ partes[item.parte].nombre }}</template></small>
-          </span>
-          <span class="acciones">
-            <button type="button" :aria-label="`Subir ${item.ejercicio.nombre}`" :disabled="indice === 0 || items[indice - 1].parte !== item.parte" @click="mover(indice, -1)">↑</button>
-            <button type="button" :aria-label="`Bajar ${item.ejercicio.nombre}`" :disabled="indice === items.length - 1 || items[indice + 1].parte !== item.parte" @click="mover(indice, 1)">↓</button>
-            <button type="button" class="quitar" :aria-label="`Quitar ${item.ejercicio.nombre}`" @click="quitar(indice)">Quitar</button>
-          </span>
-        </li>
-      </ol>
+        <label :for="`${id}-buscar`">Agregar un ejercicio</label>
+        <input :id="`${id}-buscar`" v-model="busqueda" type="search" placeholder="Busca por nombre, ej.: sentadilla">
+        <ul v-if="resultados.length" class="resultados">
+          <li v-for="ejercicio in resultados" :key="ejercicio.id_ejercicio">
+            <span>{{ ejercicio.nombre }} <small>{{ formatearSegundos(ejercicio.duracion_segundos) }}</small></span>
+            <button type="button" @click="agregar(ejercicio)">Agregar</button>
+          </li>
+        </ul>
+        <p v-else-if="busqueda.trim()" class="estado">No hay ejercicios con ese nombre.</p>
 
-      <label :for="`${id}-buscar`">Agregar un ejercicio</label>
-      <input :id="`${id}-buscar`" v-model="busqueda" type="search" placeholder="Busca por nombre, ej.: sentadilla">
-      <ul v-if="resultados.length" class="resultados">
-        <li v-for="ejercicio in resultados" :key="ejercicio.id_ejercicio">
-          <span>{{ ejercicio.nombre }} <small>{{ formatearSegundos(ejercicio.duracion_segundos) }}</small></span>
-          <button type="button" @click="agregar(ejercicio)">Agregar</button>
-        </li>
-      </ul>
-      <p v-else-if="busqueda.trim()" class="estado">No hay ejercicios con ese nombre.</p>
+        <p v-if="errorGeneral" role="alert" class="mensaje error">{{ errorGeneral }}</p>
 
-      <p v-if="errorGeneral" role="alert" class="mensaje error">{{ errorGeneral }}</p>
-
-      <div class="pie">
-        <button type="button" class="secundario" :disabled="guardando" @click="cerrar">Cancelar</button>
-        <button type="submit" class="principal" :disabled="guardando">{{ guardando ? 'Guardando…' : 'Guardar copia' }}</button>
-      </div>
-    </form>
-  </ModalEjercicio>
+        <div class="pie">
+          <button type="button" class="secundario" :disabled="guardando" @click="cerrar">Cancelar</button>
+          <button type="submit" class="principal" :disabled="guardando">{{ guardando ? 'Guardando…' : 'Guardar copia' }}</button>
+        </div>
+      </form>
+    </ModalEjercicio>
+  </div>
 </template>
 
 <style scoped>
+.accion-rutina { display: contents; }
 .boton-copiar {
   width: 100%;
   min-height: 38px;

@@ -229,7 +229,7 @@ onMounted(cargarDatos)
           </strong>
 
           <small>
-            {{ estadisticas.completadas }} completadas
+            {{ estadisticas.completadas }} de {{ estadisticas.totalFinalizadas }} finalizadas · {{ estadisticas.sinCierre }} sin cierre
           </small>
         </article>
 
@@ -304,6 +304,7 @@ onMounted(cargarDatos)
                 <th>Semana</th>
                 <th>Completadas</th>
                 <th>Incompletas</th>
+                <th>Sin cierre</th>
                 <th>Minutos</th>
               </tr>
             </thead>
@@ -365,6 +366,7 @@ onMounted(cargarDatos)
                   {{ docente.estadisticas.incompletas }}
                 </td>
 
+                <td class="texto-amarillo">{{ docente.estadisticas.sinCierre }}</td>
                 <td>
                   {{ docente.estadisticas.minutosTotales }}
                 </td>
@@ -372,7 +374,7 @@ onMounted(cargarDatos)
               </tr>
 
               <tr v-if="docentesFiltrados.length === 0">
-                <td colspan="7" class="sin-resultados">
+                <td colspan="8" class="sin-resultados">
                   No se encontraron docentes.
                 </td>
               </tr>
@@ -767,4 +769,5 @@ onMounted(cargarDatos)
   font-size: 20px;
   cursor: pointer;
 }
+.texto-amarillo { color: #805b13; font-weight: 600; }
 </style>

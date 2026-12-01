@@ -39,6 +39,7 @@ export async function obtenerDocentes(idColegio) {
 }
 
 // Obtener registros de pausas de los docentes
+
 export async function obtenerPausasDocentes(
   idsDocentes,
   fechaDesde,
@@ -56,7 +57,9 @@ export async function obtenerPausasDocentes(
         id_registro,
         id_usuario,
         id_rutina,
+        id_rutina_parte,
         fecha_inicio,
+        fecha_fin,
         duracion_segundos,
         terminada
       `)
@@ -70,11 +73,14 @@ export async function obtenerPausasDocentes(
 
     registros.push(...(data || []))
 
-    if (!data || data.length < limite) break
+    if (!data || data.length < limite) {
+      break
+    }
   }
 
   return registros
 }
+
 
 export async function crearDocente(datos) {
   const { data, error } = await supabase.functions.invoke(

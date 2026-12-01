@@ -1,15 +1,12 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useAuthStore } from '../stores/authStore'
 import { listarEjerciciosDePausa } from '../services/pausaActivaService'
+import { iniciarPausa, finalizarPausa, actualizarDuracionPausa } from '../services/registroPausaService'
 
-const props = defineProps({
-  pausa: {
-    type: Object,
-    required: true,
-  },
-})
+const props = defineProps({ pausa: { type: Object, required: true } })
 const emit = defineEmits(['close'])
-
+const authStore = useAuthStore()
 const playerPanel = ref(null)
 const video = ref(null)
 const ejercicios = ref([])
@@ -17,92 +14,156 @@ const indiceActual = ref(0)
 const cargando = ref(true)
 const finalizada = ref(false)
 const error = ref('')
+const guardando = ref(false)
+const reproduciendo = ref(false)
+const ejercicioSaltado = ref(false)
+const idRegistro = ref(null)
+const segundos = ref(0)
 const ejercicioActual = computed(() => ejercicios.value[indiceActual.value] || null)
+const esDocente = computed(() => authStore.rol === 'docente')
+const tiempoFormateado = computed(() => `${String(Math.floor(segundos.value / 60)).padStart(2, '0')}:${String(segundos.value % 60).padStart(2, '0')}`)
+let inicio = null, acumulado = 0, timer = null, pendiente = null, avance = null
+let ultimoGuardado = 0, desmontado = false, cambiando = false
 
 function urlVideoDirecto(url) {
   try {
     const parsed = new URL(url)
-    return parsed.protocol === 'https:' && /\.(mp4|webm)$/i.test(parsed.pathname)
-      ? parsed.href
-      : ''
-  } catch {
-    return ''
-  }
+    return parsed.protocol === 'https:' && /\.(mp4|webm)$/i.test(parsed.pathname) ? parsed.href : ''
+  } catch { return '' }
 }
 
 async function cargarEjercicios() {
-  cargando.value = true
-  error.value = ''
-
   try {
     const lista = await listarEjerciciosDePausa(props.pausa.id_rutina)
-    if (!lista.length) {
-      throw new Error('Esta pausa todavía no tiene ejercicios para reproducir.')
-    }
-
-    const noReproducible = lista.find(ejercicio => !urlVideoDirecto(ejercicio.url_video))
-    if (noReproducible) {
-      throw new Error(`El video de "${noReproducible.nombre}" no es un archivo MP4 o WebM reproducible.`)
-    }
-
+    if (!lista.length) throw new Error('Esta pausa todavía no tiene ejercicios.')
+    const invalido = lista.find(e => !urlVideoDirecto(e.url_video))
+    if (invalido) throw new Error(`El video de "${invalido.nombre}" no es un MP4 o WebM reproducible.`)
     ejercicios.value = lista
-    await nextTick()
-    playerPanel.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  } catch (err) {
-    error.value = err.message || 'No se pudo preparar la reproducción de esta pausa.'
-  } finally {
-    cargando.value = false
-  }
-}
-
-async function avanzarEjercicio() {
-  error.value = ''
-
-  if (indiceActual.value >= ejercicios.value.length - 1) {
-    finalizada.value = true
-    return
-  }
-
-  indiceActual.value += 1
-  finalizada.value = false
+  } catch (err) { error.value = err.message || 'No se pudo cargar la pausa.' }
+  finally { cargando.value = false }
   await nextTick()
+  playerPanel.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
 
-  if (!video.value) return
-  video.value.load()
-
+function actualizarTiempo() {
+  segundos.value = Math.floor((acumulado + (inicio === null ? 0 : performance.now() - inicio)) / 1000)
+}
+function manejarPausa() {
+  if (inicio !== null) acumulado += performance.now() - inicio
+  inicio = null
+  clearInterval(timer)
+  timer = null
+  reproduciendo.value = false
+  actualizarTiempo()
+}
+async function guardarAvance() {
+  if (!idRegistro.value || avance || guardando.value) return
+  const duracion = segundos.value
+  avance = actualizarDuracionPausa(idRegistro.value, duracion)
+    .then(() => { ultimoGuardado = duracion })
+    .catch(err => { console.error(err); error.value = 'No se pudo guardar el avance. Se reintentará.' })
+    .finally(() => { avance = null })
+  await avance
+}
+async function manejarReproduccion() {
+  if (guardando.value || finalizada.value || desmontado) { video.value?.pause(); return }
+  if (inicio === null) {
+    inicio = performance.now()
+    reproduciendo.value = true
+    timer = setInterval(() => {
+      actualizarTiempo()
+      if (segundos.value - ultimoGuardado >= 15) void guardarAvance()
+    }, 1000)
+  }
   try {
-    await video.value.play()
+    if (esDocente.value && !idRegistro.value) {
+      if (!pendiente) pendiente = iniciarPausa(props.pausa.id_rutina)
+        .then(r => { idRegistro.value = r.id_registro })
+        .finally(() => { pendiente = null })
+      await pendiente
+    }
   } catch (err) {
-    error.value = `El siguiente video está listo, pero no se pudo iniciar automáticamente: ${err.message || 'reproducción bloqueada'}. Pulsa reproducir para continuar.`
+    video.value?.pause()
+    manejarPausa()
+    error.value = err.message || 'No se pudo registrar el inicio.'
   }
 }
-
-function saltarAlSiguiente() {
+async function guardarResultado(completada) {
+  if (guardando.value) return false
+  guardando.value = true
   video.value?.pause()
-  avanzarEjercicio()
+  manejarPausa()
+  try {
+    if (pendiente) await pendiente
+    if (avance) await avance
+    if (idRegistro.value) {
+      await finalizarPausa(idRegistro.value, segundos.value, completada)
+      idRegistro.value = null
+    } else if (esDocente.value && completada) {
+      throw new Error('No existe un registro de inicio.')
+    }
+    return true
+  } catch (err) {
+    error.value = err.message || 'No se pudo guardar la pausa.'
+    return false
+  } finally { guardando.value = false }
 }
-
+async function avanzarEjercicio() {
+  if (guardando.value || finalizada.value || cambiando) return
+  cambiando = true
+  manejarPausa()
+  try {
+    if (indiceActual.value >= ejercicios.value.length - 1) {
+      if (await guardarResultado(!ejercicioSaltado.value)) finalizada.value = true
+      return
+    }
+    indiceActual.value++
+    await nextTick()
+    if (!video.value || desmontado) return
+    video.value.load()
+    try { await video.value.play() }
+    catch { error.value = 'Pulsa reproducir para continuar.' }
+  } finally { cambiando = false }
+}
+function saltarAlSiguiente() {
+  if (guardando.value || cambiando) return
+  ejercicioSaltado.value = true
+  video.value?.pause()
+  void avanzarEjercicio()
+}
 async function reiniciar() {
+  if (guardando.value) return
+  if ((idRegistro.value || pendiente) && !(await guardarResultado(false))) return
+  manejarPausa()
+  acumulado = 0
+  segundos.value = 0
+  ultimoGuardado = 0
   error.value = ''
   finalizada.value = false
+  ejercicioSaltado.value = false
   indiceActual.value = 0
   await nextTick()
   video.value?.load()
 }
-
-function cerrar() {
-  video.value?.pause()
-  emit('close')
+async function cerrar() {
+  if (await guardarResultado(false)) emit('close')
 }
-
 function manejarErrorVideo() {
-  if (ejercicioActual.value) {
-    error.value = `No se pudo cargar el video de "${ejercicioActual.value.nombre}".`
-  }
+  manejarPausa()
+  error.value = `No se pudo cargar el video de "${ejercicioActual.value?.nombre || 'este ejercicio'}".`
 }
-
+function manejarBusqueda() {
+  // Un salto manual hacia delante impide certificar la rutina completa.
+  ejercicioSaltado.value = true
+  manejarPausa()
+}
 onMounted(cargarEjercicios)
-onBeforeUnmount(() => video.value?.pause())
+onBeforeUnmount(() => {
+  desmontado = true
+  video.value?.pause()
+  manejarPausa()
+  if (!guardando.value && (idRegistro.value || pendiente)) void guardarResultado(false)
+})
 </script>
 
 <template>
@@ -112,7 +173,7 @@ onBeforeUnmount(() => video.value?.pause())
         <p class="eyebrow">REPRODUCCIÓN EN ORDEN</p>
         <h2 id="player-title">{{ pausa.nombre }}</h2>
       </div>
-      <button class="close-player" type="button" aria-label="Cerrar reproductor" @click="cerrar">×</button>
+      <button class="close-player" type="button" aria-label="Cerrar reproductor" :disabled="guardando" @click="cerrar">×</button>
     </div>
 
     <p v-if="cargando" class="empty-state" role="status">Cargando ejercicios de la pausa…</p>
@@ -131,22 +192,33 @@ onBeforeUnmount(() => video.value?.pause())
           controls
           playsinline
           preload="metadata"
+          @playing="manejarReproduccion"
+          @pause="manejarPausa"
+          @waiting="manejarPausa"
+          @seeking="manejarBusqueda"
+          @seeked="!video?.paused && video?.readyState >= 3 && manejarReproduccion()"
           @ended="avanzarEjercicio"
           @error="manejarErrorVideo"
         />
-        <p v-if="finalizada" class="success-message" role="status">Terminaste todos los ejercicios de esta pausa.</p>
+        <div v-if="esDocente" class="registro-actividad">
+          <div><small>TIEMPO DE ACTIVIDAD</small><strong>{{ tiempoFormateado }}</strong></div>
+          <span>{{ guardando ? 'Guardando…' : finalizada ? 'Sesión finalizada' : reproduciendo ? 'En ejecución' : idRegistro ? 'En pausa' : 'Sin iniciar' }}</span>
+        </div>
+        <p v-if="finalizada" class="success-message" role="status">{{ ejercicioSaltado ? 'Sesión finalizada con ejercicios omitidos o saltos de video.' : 'Terminaste todos los ejercicios de esta pausa.' }}</p>
         <div class="player-actions">
+          <button v-if="!finalizada && esDocente && (idRegistro || reproduciendo)" class="button secondary" type="button" :disabled="guardando" @click="cerrar">Interrumpir pausa</button>
+          <button v-if="!finalizada && idRegistro && error && indiceActual === ejercicios.length - 1 && video?.ended" class="button secondary" type="button" :disabled="guardando" @click="avanzarEjercicio">Reintentar guardado</button>
           <button
             v-if="indiceActual < ejercicios.length - 1"
             class="button secondary"
             type="button"
-            @click="saltarAlSiguiente"
+            :disabled="guardando" @click="saltarAlSiguiente"
           >Siguiente video →</button>
           <button
             v-else-if="finalizada"
             class="button secondary"
             type="button"
-            @click="reiniciar"
+            :disabled="guardando" @click="reiniciar"
           >Reproducir de nuevo</button>
         </div>
       </div>
@@ -193,4 +265,10 @@ onBeforeUnmount(() => video.value?.pause())
 @media (max-width: 800px) {
   .player-layout { grid-template-columns: 1fr; }
 }
+ .registro-actividad { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; margin-top: 14px; border: 1px solid #d8e9ed; border-radius: 10px; background: #f3f9fc; }
+.registro-actividad small { display: block; color: #527e91; font-size: 10px; font-weight: 700; }
+.registro-actividad strong { display: block; font-size: 28px; font-variant-numeric: tabular-nums; }
+.registro-actividad span { color: #087f8c; font-size: 12px; }
+.player-actions { gap: 10px; flex-wrap: wrap; }
+button:disabled { opacity: .5; cursor: not-allowed; }
 </style>

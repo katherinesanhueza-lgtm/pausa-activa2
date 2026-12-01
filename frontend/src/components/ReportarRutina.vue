@@ -52,36 +52,39 @@ async function enviar(datos) {
 </script>
 
 <template>
-  <button v-if="puedeReportar" type="button" class="boton-reportar" @click="abrir">Reportar</button>
+  <div class="accion-rutina">
+    <button v-if="puedeReportar" type="button" class="boton-reportar" @click="abrir">Reportar</button>
 
-  <ModalEjercicio
-    v-if="abierta"
-    titulo="Reportar rutina"
-    :subtitulo="`«${rutina.nombre}»`"
-    :bloqueado="enviando"
-    @cerrar="abierta = false"
-  >
-    <p v-if="revisando" role="status" class="estado">Un momento…</p>
-    <template v-else-if="enviada || yaReportada">
-      <p role="status" class="estado listo">
-        {{ enviada ? 'Gracias. El administrador revisará tu reporte.' : 'Ya reportaste esta rutina. El administrador la revisará.' }}
-      </p>
-      <div class="pie">
-        <button type="button" class="cerrar" @click="abierta = false">Cerrar</button>
-      </div>
-    </template>
-    <FormularioReporte
-      v-else
-      que-se-reporta="esta rutina"
-      :enviando="enviando"
-      :error-servidor="error"
-      @enviar="enviar"
-      @cancelar="abierta = false"
-    />
-  </ModalEjercicio>
+    <ModalEjercicio
+      v-if="abierta"
+      titulo="Reportar rutina"
+      :subtitulo="`«${rutina.nombre}»`"
+      :bloqueado="enviando"
+      @cerrar="abierta = false"
+    >
+      <p v-if="revisando" role="status" class="estado">Un momento…</p>
+      <template v-else-if="enviada || yaReportada">
+        <p role="status" class="estado listo">
+          {{ enviada ? 'Gracias. El administrador revisará tu reporte.' : 'Ya reportaste esta rutina. El administrador la revisará.' }}
+        </p>
+        <div class="pie">
+          <button type="button" class="cerrar" @click="abierta = false">Cerrar</button>
+        </div>
+      </template>
+      <FormularioReporte
+        v-else
+        que-se-reporta="esta rutina"
+        :enviando="enviando"
+        :error-servidor="error"
+        @enviar="enviar"
+        @cancelar="abierta = false"
+      />
+    </ModalEjercicio>
+  </div>
 </template>
 
 <style scoped>
+.accion-rutina { display: contents; }
 .boton-reportar {
   display: block;
   margin: 10px auto 0;

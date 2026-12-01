@@ -10,7 +10,8 @@ import {
 
 import {
   obtenerFechas,
-  calcularEstadisticas
+  calcularEstadisticas,
+  obtenerEstadoPausa
 } from '../services/estadisticasService'
 
 const authStore = useAuthStore()
@@ -70,11 +71,15 @@ const maximoPausas = computed(() =>
 const historialFiltrado = computed(() => {
   return registros.value.filter(registro => {
     if (filtroEstado.value === 'completadas') {
-      return registro.terminada === true
+      return obtenerEstadoPausa(registro) === 'completada'
     }
 
     if (filtroEstado.value === 'incompletas') {
-      return registro.terminada === false
+      return obtenerEstadoPausa(registro) === 'incompleta'
+    }
+
+    if (filtroEstado.value === 'sin_cierre') {
+      return obtenerEstadoPausa(registro) === 'sin_cierre'
     }
 
     return true
@@ -284,7 +289,7 @@ onMounted(cargarDatos)
               :style="{
                 background: `conic-gradient(
                   #087f8c 0% ${estadisticas.porcentajeCompletadas}%,
-                  #e0ebf1 ${estadisticas.porcentajeCompletadas}% 100%
+                  ${estadisticas.totalFinalizadas ? '#d87563' : '#e0ebf1'} ${estadisticas.porcentajeCompletadas}% 100%
                 )`
               }"
             >
@@ -321,6 +326,12 @@ onMounted(cargarDatos)
                 </strong>
               </div>
 
+              <div class="leyenda-fila">
+                <span class="punto punto-amarillo"></span>
+                <span>Sin cierre</span>
+                <strong>{{ estadisticas.sinCierre }}</strong>
+              </div>
+              <p class="nota-cumplimiento">Cumplimiento calculado sobre {{ estadisticas.totalFinalizadas }} pausas con resultado definitivo.</p>
               <div class="leyenda-fila total">
                 <span>Total semanal</span>
 
@@ -376,6 +387,7 @@ onMounted(cargarDatos)
             <option value="incompletas">
               Incompletas
             </option>
+            <option value="sin_cierre">Sin cierre</option>
           </select>
 
         </div>
@@ -407,11 +419,7 @@ onMounted(cargarDatos)
                     <div class="rutina-icono">✳</div>
 
                     <strong>
-                      {{
-                        registro.id_rutina
-                          ? `Rutina #${registro.id_rutina}`
-                          : 'Pausa activa'
-                      }}
+                      {{ registro.nombreRutina || `Rutina #${registro.id_rutina}` }}
                     </strong>
 
                   </div>
@@ -436,19 +444,9 @@ onMounted(cargarDatos)
                 <td>
                   <span
                     class="estado"
-                    :class="registro.terminada === true
-                      ? 'completada'
-                      : registro.terminada === false
-                        ? 'incompleta'
-                        : 'sin-estado'"
+                    :class="obtenerEstadoPausa(registro)"
                   >
-                    {{
-                      registro.terminada === true
-                        ? 'Completada'
-                        : registro.terminada === false
-                          ? 'Incompleta'
-                          : 'Sin estado'
-                    }}
+                    {{ ({ completada: 'Completada', incompleta: 'Incompleta', sin_cierre: 'Sin cierre' })[obtenerEstadoPausa(registro)] }}
                   </span>
                 </td>
 
@@ -936,4 +934,7 @@ onMounted(cargarDatos)
     gap: 7px;
   }
 }
+ .sin_cierre { background: #fff0ce; color: #805b13; }
+.punto-amarillo { background: #b48932; }
+.nota-cumplimiento { font-size: 12px; color: #527e91; margin: 0; }
 </style>

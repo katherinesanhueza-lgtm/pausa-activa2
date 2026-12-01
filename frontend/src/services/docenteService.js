@@ -1,5 +1,6 @@
 
 import { supabase } from '../lib/supabase'
+import { obtenerEstadoPausa } from './estadisticasService'
 
 // Obtener las pausas del docente autenticado
 export async function obtenerMisPausas(
@@ -27,9 +28,15 @@ export async function obtenerMisPausas(
         id_registro,
         id_usuario,
         id_rutina,
+        id_rutina_parte,
         fecha_inicio,
+        fecha_fin,
         duracion_segundos,
-        terminada
+        terminada,
+        rutina (
+          id_rutina,
+          nombre
+        )
       `)
       .eq('id_usuario', user.id)
       .gte('fecha_inicio', fechaDesde)
@@ -45,12 +52,21 @@ export async function obtenerMisPausas(
     if (!data || data.length < limite) break
   }
 
-  return registros
+  // Incorporar el nombre y estado de cada pausa
+  return registros.map(registro => ({
+    ...registro,
+
+    nombreRutina:
+      registro.rutina?.nombre ||
+      `Rutina #${registro.id_rutina}`,
+
+    estadoPausa: obtenerEstadoPausa(registro)
+  }))
 }
 
 // Calcular la cantidad de pausas por día
 export function calcularActividadSemanal(
-  registros,
+  registros = [],
   inicioSemana
 ) {
   const dias = [
@@ -73,15 +89,53 @@ export function calcularActividadSemanal(
       return fecha >= inicio && fecha < fin
     })
 
+    const completadas = pausas.filter(
+      pausa =>
+        obtenerEstadoPausa(pausa) === 'completada'
+    ).length
+
+    const incompletas = pausas.filter(
+      pausa =>
+        obtenerEstadoPausa(pausa) === 'incompleta'
+    ).length
+
+    const sinCierre = pausas.filter(
+      pausa =>
+        obtenerEstadoPausa(pausa) === 'sin_cierre'
+    ).length
+
+    const segundosTotales = pausas.reduce(
+      (total, pausa) => {
+        const duracion = Number(pausa.duracion_segundos)
+
+        return total + (
+          Number.isFinite(duracion) && duracion > 0
+            ? duracion
+            : 0
+        )
+      },
+      0
+    )
+
+    const totalFinalizadas =
+      completadas + incompletas
+
     return {
       dia,
       cantidad: pausas.length,
-      completadas: pausas.filter(
-        pausa => pausa.terminada === true
-      ).length,
-      incompletas: pausas.filter(
-        pausa => pausa.terminada === false
-      ).length
+      completadas,
+      incompletas,
+      sinCierre,
+      totalFinalizadas,
+      segundosTotales,
+      minutosTotales: Math.round(
+        segundosTotales / 60
+      ),
+      porcentajeCompletadas: totalFinalizadas > 0
+        ? Math.round(
+            completadas / totalFinalizadas * 100
+          )
+        : 0
     }
   })
 }

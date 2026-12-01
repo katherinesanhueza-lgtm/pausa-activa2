@@ -22,8 +22,10 @@ export async function iniciarPausa(
   idRutina,
   idRutinaParte = null
 ) {
-  if (!idRutina) {
-    throw new Error('Debes seleccionar una rutina.')
+  const rutina = Number(idRutina)
+
+  if (!Number.isInteger(rutina) || rutina <= 0) {
+    throw new Error('Debes seleccionar una rutina válida.')
   }
 
   const usuario = await obtenerUsuarioActual()
@@ -32,9 +34,10 @@ export async function iniciarPausa(
     .from('registro_pausa')
     .insert({
       id_usuario: usuario.id,
-      id_rutina: idRutina,
+      id_rutina: rutina,
       id_rutina_parte: idRutinaParte,
       fecha_inicio: new Date().toISOString(),
+      fecha_fin: null,
       duracion_segundos: 0,
       terminada: false
     })
@@ -46,13 +49,12 @@ export async function iniciarPausa(
   return data
 }
 
-// Actualizar el tiempo y estado de una pausa
-export async function finalizarPausa(
+// Actualizar la duración de una pausa en ejecución
+export async function actualizarDuracionPausa(
   idRegistro,
-  duracionSegundos,
-  terminada = true
+  duracionSegundos
 ) {
-  if (!idRegistro) {
+  if (!Number.isInteger(idRegistro) || idRegistro <= 0) {
     throw new Error('Registro de pausa inválido.')
   }
 
@@ -68,11 +70,48 @@ export async function finalizarPausa(
   const { data, error } = await supabase
     .from('registro_pausa')
     .update({
+      duracion_segundos: Math.floor(duracionSegundos)
+    })
+    .eq('id_registro', idRegistro)
+    .eq('id_usuario', usuario.id)
+    .is('fecha_fin', null)
+    .select()
+    .single()
+
+  if (error) throw error
+
+  return data
+}
+
+// Finalizar una pausa activa
+export async function finalizarPausa(
+  idRegistro,
+  duracionSegundos,
+  terminada = true
+) {
+  if (!Number.isInteger(idRegistro) || idRegistro <= 0) {
+    throw new Error('Registro de pausa inválido.')
+  }
+
+  if (
+    !Number.isFinite(duracionSegundos) ||
+    duracionSegundos < 0
+  ) {
+    throw new Error('La duración no es válida.')
+  }
+
+  const usuario = await obtenerUsuarioActual()
+
+  const { data, error } = await supabase
+    .from('registro_pausa')
+    .update({
+      fecha_fin: new Date().toISOString(),
       duracion_segundos: Math.floor(duracionSegundos),
       terminada: terminada === true
     })
     .eq('id_registro', idRegistro)
     .eq('id_usuario', usuario.id)
+    .is('fecha_fin', null)
     .select()
     .single()
 
@@ -93,7 +132,7 @@ export async function interrumpirPausa(
   )
 }
 
-// Obtener las rutinas disponibles para el usuario
+// Obtener las rutinas disponibles
 export async function obtenerRutinasDisponibles() {
   const { data, error } = await supabase
     .from('rutina')
