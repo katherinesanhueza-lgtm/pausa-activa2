@@ -3,14 +3,19 @@
 // y editar los propios. Cada ejercicio muestra su video de YouTube (RF-09).
 // RF-10: búsqueda por texto y filtros por categoría, dificultad y zona del cuerpo.
 // RF-15: términos antes del primer ejercicio, y el admin retira o restaura ejercicios.
+// RF-16: el docente reporta ejercicios de otros y el admin revisa los reportes.
 import { computed, onMounted, ref } from 'vue'
 import { useAuthStore } from '../stores/authStore'
 import * as ejercicioService from '../services/ejercicioService'
 import * as terminosService from '../services/terminosService'
+import * as reporteService from '../services/reporteService'
+import { aFilaReporte } from '../utils/reportes.js'
 import { aFilaEjercicio, CATEGORIAS, DIFICULTADES, ZONAS_CUERPO, textoDe } from '../utils/ejercicio.js'
 import { filtrosVacios, filtrarEjercicios, hayFiltros } from '../utils/biblioteca.js'
 import { formatearSegundos } from '../utils/youtube.js'
 import FiltrosEjercicios from '../components/FiltrosEjercicios.vue'
+import FormularioReporte from '../components/FormularioReporte.vue'
+import PanelReportes from '../components/PanelReportes.vue'
 import TarjetaEjercicio from '../components/TarjetaEjercicio.vue'
 import FormularioEjercicio from '../components/FormularioEjercicio.vue'
 import ModalEjercicio from '../components/ModalEjercicio.vue'
@@ -35,6 +40,12 @@ const terminosAceptados = ref(false)
 const confirmandoRetiro = ref(false)
 const cambiandoEstado = ref(false)
 const errorModeracion = ref('')
+
+// RF-16
+const idsReportados = ref([]) // ejercicios que este usuario ya reportó
+const reportando = ref(false)
+const enviandoReporte = ref(false)
+const errorReporte = ref('')
 
 // RF-08: el docente siempre puede subir ejercicios; otros perfiles, solo con el permiso.
 const puedeSubir = computed(() =>
@@ -112,6 +123,48 @@ function verEjercicio(ejercicio) {
   viendo.value = ejercicio
   confirmandoRetiro.value = false
   errorModeracion.value = ''
+  reportando.value = false
+  errorReporte.value = ''
+}
+
+// Desde el panel de reportes el admin abre el ejercicio por su id.
+function verPorId(idEjercicio) {
+  const ejercicio = ejercicios.value.find(fila => fila.id_ejercicio === idEjercicio)
+  if (ejercicio) verEjercicio(ejercicio)
+}
+
+// RF-16: se reportan ejercicios de otros. El admin no reporta: los retira directamente.
+function puedeReportar(ejercicio) {
+  return !esPropio(ejercicio) && !authStore.esAdmin
+}
+
+async function cargarMisReportes() {
+  if (authStore.esAdmin || !idUsuario.value) return
+
+  try {
+    idsReportados.value = await reporteService.ejerciciosQueReporte(idUsuario.value)
+  } catch (err) {
+    console.error(err)
+  }
+}
+
+async function enviarReporte(datos) {
+  enviandoReporte.value = true
+  errorReporte.value = ''
+
+  try {
+    await reporteService.crearReporte(
+      aFilaReporte(datos, { idUsuario: idUsuario.value, idEjercicio: viendo.value.id_ejercicio })
+    )
+    idsReportados.value = [...idsReportados.value, viendo.value.id_ejercicio]
+    reportando.value = false
+    mensajeExito.value = 'Gracias. El administrador revisará tu reporte.'
+  } catch (err) {
+    console.error(err)
+    errorReporte.value = reporteService.mensajeDeError(err)
+  } finally {
+    enviandoReporte.value = false
+  }
 }
 
 // RF-15: el admin retira el ejercicio ('retirado') o lo devuelve a la biblioteca ('activo').
@@ -189,6 +242,7 @@ async function guardar(datos) {
 onMounted(() => {
   cargar()
   revisarTerminos()
+  cargarMisReportes()
 })
 </script>
 
@@ -211,6 +265,13 @@ onMounted(() => {
         + Subir ejercicio
       </button>
     </div>
+
+    <!-- Reportes pendientes, solo para el admin (RF-16) -->
+    <PanelReportes
+      v-if="authStore.esAdmin"
+      @ver="verPorId"
+      @ejercicio-actualizado="reemplazarEnLista"
+    />
 
     <!-- Búsqueda y filtros (RF-10) -->
     <template v-if="!cargando && !error && ejercicios.length">
@@ -292,9 +353,9 @@ onMounted(() => {
         />
 
         <div class="etiquetas">
-          <span class="etiqueta destacada">{{ textoDe(CATEGORIAS, viendo.categoria) }}</span>
-          <span class="etiqueta">Dificultad {{ textoDe(DIFICULTADES, viendo.dificultad).toLowerCase() }}</span>
-          <span class="etiqueta">{{ textoDe(ZONAS_CUERPO, viendo.zona_cuerpo) }}</span>
+          <span v-if="textoDe(CATEGORIAS, viendo.categoria)" class="etiqueta destacada">{{ textoDe(CATEGORIAS, viendo.categoria) }}</span>
+          <span v-if="textoDe(DIFICULTADES, viendo.dificultad)" class="etiqueta">Dificultad {{ textoDe(DIFICULTADES, viendo.dificultad).toLowerCase() }}</span>
+          <span v-if="textoDe(ZONAS_CUERPO, viendo.zona_cuerpo)" class="etiqueta">{{ textoDe(ZONAS_CUERPO, viendo.zona_cuerpo) }}</span>
           <span v-if="viendo.estado === 'retirado'" class="etiqueta aviso">Retirado</span>
         </div>
 
@@ -304,8 +365,10 @@ onMounted(() => {
 
         <p>{{ viendo.descripcion }}</p>
 
-        <h3>Objetivo</h3>
-        <p>{{ viendo.objetivo }}</p>
+        <template v-if="viendo.objetivo">
+          <h3>Objetivo</h3>
+          <p>{{ viendo.objetivo }}</p>
+        </template>
 
         <template v-if="pasos.length">
           <h3>Instrucciones</h3>
@@ -317,6 +380,23 @@ onMounted(() => {
         <div v-if="esPropio(viendo)" class="acciones-detalle">
           <button type="button" class="boton-editar" @click="abrirEdicion(viendo)">Editar ejercicio</button>
         </div>
+
+        <!-- RF-16: reportar un ejercicio de otro docente -->
+        <section v-if="puedeReportar(viendo)" class="reportar">
+          <p v-if="idsReportados.includes(viendo.id_ejercicio)" class="reporte-enviado" role="status">
+            Ya reportaste este ejercicio. El administrador lo revisará.
+          </p>
+          <FormularioReporte
+            v-else-if="reportando"
+            :enviando="enviandoReporte"
+            :error-servidor="errorReporte"
+            @enviar="enviarReporte"
+            @cancelar="reportando = false"
+          />
+          <button v-else type="button" class="boton-reportar" @click="reportando = true">
+            Reportar este ejercicio
+          </button>
+        </section>
 
         <!-- RF-15: moderación, solo para el administrador -->
         <section v-if="authStore.esAdmin" class="moderacion" aria-labelledby="titulo-moderacion">
@@ -631,6 +711,42 @@ onMounted(() => {
 
 .error-moderacion {
   color: #b42318;
+}
+
+.reportar {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid #d8e5ec;
+}
+
+.boton-reportar {
+  justify-self: start;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid #a9c1cd;
+  border-radius: 8px;
+  background: white;
+  color: #b42318;
+  font-weight: 700;
+}
+
+.boton-reportar:hover {
+  border-color: #b42318;
+}
+
+.boton-reportar:focus-visible {
+  outline: 3px solid #ffbf47;
+  outline-offset: 2px;
+}
+
+.reporte-enviado {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #e5f7ec;
+  color: #18794e;
+  font-size: 14px;
 }
 
 @media (max-width: 600px) {

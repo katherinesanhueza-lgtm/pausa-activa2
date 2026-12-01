@@ -32,8 +32,8 @@ const autor = computed(() => {
 
     <div class="cuerpo">
       <div class="etiquetas">
-        <span class="etiqueta categoria">{{ textoDe(CATEGORIAS, ejercicio.categoria) }}</span>
-        <span class="etiqueta">{{ textoDe(DIFICULTADES, ejercicio.dificultad) }}</span>
+        <span v-if="textoDe(CATEGORIAS, ejercicio.categoria)" class="etiqueta categoria">{{ textoDe(CATEGORIAS, ejercicio.categoria) }}</span>
+        <span v-if="textoDe(DIFICULTADES, ejercicio.dificultad)" class="etiqueta">{{ textoDe(DIFICULTADES, ejercicio.dificultad) }}</span>
         <span v-if="ejercicio.estado === 'retirado'" class="etiqueta aviso">Retirado</span>
       </div>
 
